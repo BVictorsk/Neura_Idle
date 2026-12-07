@@ -1,0 +1,4 @@
+/* Chakra Petch e Inter (SIL Open Font License 1.1), servidas localmente para o jogo funcionar offline */
+@font-face{font-family:'Chakra Petch';font-style:normal;font-weight:500;font-display:swap;src:url(chakra-500.woff2) format('woff2')}
+@font-face{font-family:'Chakra Petch';font-style:normal;font-weight:700;font-display:swap;src:url(chakra-700.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:400 600;font-display:swap;src:url(inter.woff2) format('woff2')}

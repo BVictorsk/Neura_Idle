@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>Neura Idle</title>
+<meta name="theme-color" content="#0f1417">
+<meta name="description" content="Treine uma IA do zero até ela criar a simulação perfeita.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Neura">
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <header class="top">
+    <div class="res data">
+      <span class="lbl">Dados</span>
+      <b id="vData">0</b>
+      <small id="vDps">0/s</small>
+    </div>
+    <div class="res en" id="resEn">
+      <span class="lbl">Energia</span>
+      <b id="vEn">0</b>
+      <small id="vEps">0/s</small>
+    </div>
+    <div class="res cred">
+      <span class="lbl">Créditos</span>
+      <b id="vCred">0</b>
+      <small id="vCps">0/s</small>
+    </div>
+  </header>
+
+  <button class="goal" id="goal"><span class="gl"><span id="gTxt"></span><span id="gOff" class="goff"></span></span><i><i id="gBar"></i></i></button>
+
+  <section class="stage" id="stage" aria-label="Rede neural: toque para treinar">
+    <canvas id="net"></canvas>
+    <div class="hint" id="hint">Toque na rede para gerar dados</div>
+    <button class="snd" id="sndBtn" aria-label="Desligar sons"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="w" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/><path class="x" d="M16 9l5 6M21 9l-5 6"/></svg></button>
+    <div class="boost" id="boost" hidden><span id="boostT"></span></div>
+    <div class="tapinfo"><span id="vTap">+1</span> por toque</div>
+    <div class="diary" id="diary" hidden aria-live="polite"><div class="dm" data-mascot></div><p><b>Neura</b><span id="diaryT"></span></p></div>
+    <div class="event" id="event" hidden>
+      <div class="ev-txt"><b id="evT"></b><span id="evD"></span></div>
+      <button id="evBtn" hidden></button>
+      <i class="ev-bar"><i id="evBar"></i></i>
+    </div>
+  </section>
+
+  <main class="panel" id="panel">
+    <div class="panel-head">
+      <h2 id="tabTitle">Infraestrutura</h2>
+      <div class="buy" id="buyBox" role="group" aria-label="Quantidade">
+        <button data-buy="1" class="on">×1</button><button data-buy="10">×10</button><button data-buy="max">Máx</button>
+      </div>
+    </div>
+    <div class="coach" id="coach" hidden><div class="cm" data-mascot></div><p><small id="coachN"></small><span id="coachT"></span></p><button id="coachSkip">Pular</button></div>
+    <div id="list"></div>
+  </main>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="infra" class="on"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/></svg>Infra</button>
+    <button data-tab="models"><svg viewBox="0 0 24 24"><circle cx="5" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 7l3 4M7 17l3-4M14 11l3-4M14 13l3 4"/></svg>Modelos<i class="dot" id="dotModels" hidden></i></button>
+    <button data-tab="research"><svg viewBox="0 0 24 24"><path d="M9 2h6M10 2v6L4 20a1.5 1.5 0 0 0 1.3 2h13.4a1.5 1.5 0 0 0 1.3-2L14 8V2"/><path d="M7 15h10"/></svg>Pesquisa<i class="dot" id="dotRes" hidden></i></button>
+    <button data-tab="daily"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="16" rx="2"/><path d="M8 3v4M16 3v4M4 10h16M9 15l2 2 4-4"/></svg>Missões<i class="dot" id="dotDaily" hidden></i></button>
+    <button data-tab="sim"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>Simulação<i class="dot" id="dotSim" hidden></i></button>
+  </nav>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="upd" id="upd" hidden role="status"><span>Nova versão do jogo disponível</span><button id="updBtn">Atualizar</button></div>
+<div class="guide" id="guide" hidden role="dialog" aria-live="polite" aria-label="Neura">
+  <div class="gcard"><div class="gm" data-mascot></div>
+    <div class="gb"><b>Neura</b><p id="guideT"></p>
+      <div class="gact"><span id="guideN"></span><button class="ghost" id="guideSkip">Pular</button><button id="guideNext">Próximo</button></div></div></div>
+</div>
+<div class="modal" id="modal" hidden>
+  <div class="card">
+    <h3 id="mT"></h3>
+    <p id="mB"></p>
+    <div class="m-act"><button id="mNo" class="ghost">Cancelar</button><button id="mYes">OK</button></div>
+  </div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>

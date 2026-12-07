@@ -1,0 +1,976 @@
+{
+'use strict';
+/*ECON-START*/
+/* ===================== ERAS ===================== */
+const ERAS = [
+  {n:'Dominar o mercado',          proj:'Monopólio do mercado',     c:4e5,   e:0,    s:0,
+   story:'Sua IA domina o mercado global. Agora ela vai usar esse poder para cuidar da humanidade.'},
+  {n:'Melhorar a vida no planeta', proj:'Planeta em equilíbrio',    c:6e9,   e:4e4,  s:0,
+   story:'Fome, doenças e crise climática ficaram no passado. O próximo passo é o espaço.'},
+  {n:'Era espacial',               proj:'Frota interestelar',       c:2e14,  e:4e7,  s:0,
+   story:'A humanidade se espalhou pelo sistema solar. A IA começa a cercar o Sol com coletores.'},
+  {n:'Civilização Dyson',          proj:'Esfera de Dyson completa', c:8e18,  e:4e10, s:0,
+   story:'Com a energia de uma estrela inteira, a IA agora consegue simular universos. Cada simulação que você reinicia ensina algo para a realidade.'},
+  {n:'Simulações',                 proj:'Simulação perfeita',       c:1e30,  e:1e20, s:1e20,
+   story:'Você criou uma simulação perfeita, indistinguível da realidade. A IA venceu o jogo da existência.'},
+];
+/* ===================== INFRAESTRUTURA (d = dados, e = energia) ===================== */
+const INFRA = [
+  ['AN','Anotador humano','Rotula exemplos à mão',0,'d'],
+  ['RW','Raspador web','Coleta textos públicos',0,'d'],
+  ['GP','GPU de treino','Processa lotes em paralelo',0,'d'],
+  ['RK','Rack de GPUs','Oito placas, um só cérebro',0,'d'],
+  ['DC','Datacenter','Milhares de racks refrigerados',0,'d'],
+  ['SO','Usina solar','Energia limpa para os servidores',1,'e'],
+  ['SG','Sensores globais','Medem o planeta em tempo real',1,'d'],
+  ['FU','Usina de fusão','Energia quase infinita',1,'e'],
+  ['BB','Biobanco planetário','Genomas de toda a vida na Terra',1,'d'],
+  ['PO','Painel orbital','Sol sem atmosfera no caminho',2,'e'],
+  ['EO','Estação orbital','Laboratório em gravidade zero',2,'d'],
+  ['AM','Reator de antimatéria','Uma colher move uma cidade',2,'e'],
+  ['FL','Fábrica lunar','Constrói chips na Lua',2,'d'],
+  ['CE','Coletor estelar','Velas que bebem luz solar',3,'e'],
+  ['MT','Cérebro Matrioska','Camadas de computação ao redor do Sol',3,'d'],
+  ['DY','Enxame de Dyson','Bilhões de espelhos em órbita',3,'e'],
+  ['RS','Servidor de realidades','Roda universos em paralelo',4,'d'],
+  ['BN','Motor de buraco negro','Energia do horizonte de eventos',4,'e'],
+].map(([ab,n,d,era,t], g, arr) => {
+  const ei = arr.slice(0, g).filter(x => x[4] === 'e').length;
+  return {id:ab, ab, n, d, era, t, c: 15 * 8.5 ** g, p: t === 'd' ? 0.2 * 5.8 ** g : 2 * 9 ** ei};
+});
+/* ===================== MODELOS ===================== */
+const MODELS = [
+  ['CH','Chatbot','Responde clientes 24h',0],
+  ['TR','Tradutor','Vende em 100 idiomas',0],
+  ['VI','Visão','Reconhece produtos e rostos',0],
+  ['PR','Programador','Escreve e corrige código',0],
+  ['AC','Agente corporativo','Administra empresas sozinho',0],
+  ['MD','Médico IA','Diagnostica doenças cedo',1],
+  ['CL','Climatologista','Reverte o aquecimento global',1],
+  ['AG','Agrônomo','Acaba com a fome',1],
+  ['PF','Professor universal','Educação para cada pessoa',1],
+  ['NV','Navegador orbital','Pilota naves sem erro',2],
+  ['MN','Minerador de asteroides','Traz metais do espaço',2],
+  ['TF','Terraformador','Torna Marte habitável',2],
+  ['CA','Colônia autônoma','Cidades que se constroem',2],
+  ['AE','Arquiteto estelar','Projeta estruturas do tamanho de órbitas',3],
+  ['ME','Mente de enxame','Coordena bilhões de robôs',3],
+  ['CS','Consciência solar','Pensa com a energia do Sol',3],
+  ['SM','Simulador de mundos','Gera simulações de planetas',4],
+  ['SU','Simulador de universos','Gera simulações completas',4],
+].map(([ab,n,d,era], j) => ({id:ab, ab, n, d, era, sim: era === 4,
+  u: era === 4 ? 60 * 13 ** 15 * (j === 16 ? 4 : 40) : 60 * 13 ** j, cps: era === 4 ? (j === 16 ? 1 : 8) : 0.6 * 7.2 ** j, up: era === 4 ? 1e16 * 30 ** (j - 16) : 12 * 9.5 ** j}));
+const MILES = [10,25,50,100,200,400];
+/* Portes de modelo: cada modelo pode evoluir de porte. Mais forte, mas cada melhoria fica mais cara. */
+const TIERS = [
+  {n:'Faísca',   m:1,   lv:0,   c:0,   k:1},
+  {n:'Chama',    m:6,   lv:25,  c:300, k:2},
+  {n:'Fornalha', m:40,  lv:50,  c:3e4, k:4},
+  {n:'Estrela',  m:300, lv:100, c:3e7, k:8},
+];
+/* ===================== PESQUISA ===================== */
+const RESEARCH = [
+  {id:'bp',   n:'Retropropagação',        d:'Toques ×3',                         req:'CH', fx:{tap:3}},
+  {id:'att',  n:'Mecanismo de atenção',   d:'Dados ×2',                          req:'TR', fx:{data:2}},
+  {id:'tf',   n:'Transformers',           d:'Créditos ×2',                       req:'VI', fx:{cred:2}},
+  {id:'clean',n:'Dataset limpo',          d:'Cada toque ganha 5% dos dados/s',   req:'PR', fx:{clean:1}},
+  {id:'med',  n:'Ética médica',           d:'Créditos ×3',                       req:'MD', fx:{cred:3}},
+  {id:'cfus', n:'Fusão compacta',         d:'Energia ×3',                        req:'CL', fx:{energy:3}},
+  {id:'vert', n:'Agricultura vertical',   d:'Dados ×3',                          req:'AG', fx:{data:3}},
+  {id:'ion',  n:'Propulsão iônica',       d:'Infraestrutura 30% mais barata',    req:'NV', fx:{icost:.7}},
+  {id:'mine', n:'Mineração automatizada', d:'Energia ×4',                        req:'MN', fx:{energy:4}},
+  {id:'terra',n:'Terraformação',          d:'Créditos ×4',                       req:'TF', fx:{cred:4}},
+  {id:'dist', n:'Destilação',             d:'Melhorias de modelo 30% mais baratas', req:'AE', fx:{mcost:.7}},
+  {id:'star', n:'Computação estelar',     d:'Dados e créditos ×5',               req:'ME', fx:{data:5, cred:5}},
+  {id:'rec',  n:'Recursão',               d:'Simulações ×3',                     req:'SM', fx:{sims:3}},
+].map(r => Object.assign(r, {c: MODELS.find(m => m.id === r.req).up * 40}));
+/* ===================== ÁRVORE DE CAMINHOS ===================== */
+const BRANCHES = ['Dados','Energia','IA','Humanidade'];
+const TREE = [
+  {id:'d1', b:0, n:'Coleta ética',        d:'Dados ×2',                          c:3, fx:{data:2}},
+  {id:'d2', b:0, n:'Sensores em tudo',    d:'Dados ×3',                          c:6, req:'d1', fx:{data:3}},
+  {id:'d3a',b:0, n:'Privacidade total',   d:'Dados ×4 e toques ×5',              c:12, req:'d2', x:'d3b', fx:{data:4, tap:5}},
+  {id:'d3b',b:0, n:'Vigilância global',   d:'Dados ×12, mas créditos ×0,5',      c:12, req:'d2', x:'d3a', fx:{data:12, cred:.5}},
+  {id:'e1', b:1, n:'Telhados solares',    d:'Energia ×2',                        c:3, fx:{energy:2}},
+  {id:'e2', b:1, n:'Fusão barata',        d:'Energia ×3',                        c:6, req:'e1', fx:{energy:3}},
+  {id:'e3a',b:1, n:'Esfera acelerada',    d:'Projetos de era 60% mais baratos',  c:12, req:'e2', x:'e3b', fx:{proj:.4}},
+  {id:'e3b',b:1, n:'Rede estelar',        d:'Energia ×10',                       c:12, req:'e2', x:'e3a', fx:{energy:10}},
+  {id:'i1', b:2, n:'Alinhamento',         d:'Créditos ×2',                       c:3, fx:{cred:2}},
+  {id:'i2', b:2, n:'Autonomia',           d:'Créditos ×3',                       c:6, req:'i1', fx:{cred:3}},
+  {id:'i3a',b:2, n:'IA parceira',         d:'Créditos ×4 e dados ×3',            c:12, req:'i2', x:'i3b', fx:{cred:4, data:3}},
+  {id:'i3b',b:2, n:'IA soberana',         d:'Créditos ×15, mas pesquisas custam 5×', c:12, req:'i2', x:'i3a', fx:{cred:15, rcost:5}},
+  {id:'h1', b:3, n:'Herança',             d:'Cada simulação começa com 1 M dados e 100 K créditos', c:3, fx:{}},
+  {id:'h2', b:3, n:'Mente coletiva',      d:'Simulações ×3',                     c:6, req:'h1', fx:{sims:3}},
+  {id:'h3a',b:3, n:'Eternidade',          d:'Offline +40% e +8h',                c:12, req:'h2', x:'h3b', fx:{}},
+  {id:'h3b',b:3, n:'Aceleração',          d:'Infraestrutura e melhorias 50% mais baratas', c:12, req:'h2', x:'h3a', fx:{icost:.5, mcost:.5}},
+  {id:'om', b:4, n:'Ponto Ômega',         d:'Tudo ×10. Requer 3 caminhos finais', c:40, fx:{data:10, cred:10, energy:10, sims:10}},
+];
+
+/* Ressonância: nó infinito depois do Ponto Ômega */
+const rzLv = () => S.tree.rz || 0;
+const rzCost = (lv = rzLv()) => Math.round(20 * 1.2 ** lv);
+const fresh = () => ({cnt:{tap:0, inf:0, up:0, ev:0, play:0, dat:0, cr:0}, daily:{day:-1, list:[], cl:[]}, boost:0, streak:0, streakDay:-9, diary:[], said:{}, snd:true, vib:true, ver:3, ach:{}, auto:{}, autoOn:{}, tut:0, runStart:Date.now(), start:Date.now(), data:0, cred:0, energy:0, sims:0, run:0, life:0, taps:0, infra:{}, models:{}, res:{},
+  era:0, eraMax:0, resets:0, pts:0, tier:{}, tree:{}, off:0, won:false, last:Date.now(), buy:'1'});
+let S = fresh();
+let ev = null;
+const geo = (base, r, owned, k) => base * r ** owned * (r ** k - 1) / (r - 1);
+const maxBuy = (base, r, owned, avail) => Math.max(0, Math.floor(Math.log(avail * (r - 1) / (base * r ** owned) + 1) / Math.log(r)));
+const nModels = () => MODELS.filter(m => S.models[m.id]).length;
+const mileCount = lvl => MILES.filter(x => lvl >= x).length;
+const omegaOk = () => ['d3a','d3b','e3a','e3b','i3a','i3b','h3a','h3b'].filter(id => S.tree[id]).length >= 3;
+/* missões diárias e evento semanal (afetam a economia) */
+const dayNo = (t = Date.now()) => Math.floor((t - new Date(t).getTimezoneOffset() * 60000) / 864e5);
+const WEEKLY = [
+  {n:'Semana da energia',     d:'Energia ×2',                              fx:{energy:2}},
+  {n:'Semana dos dados',      d:'Dados ×1,5',                              fx:{data:1.5}},
+  {n:'Semana do mercado',     d:'Créditos ×1,5',                           fx:{cred:1.5}},
+  {n:'Semana da pesquisa',    d:'Pesquisas 30% mais baratas',              fx:{rcost:.7}},
+  {n:'Semana da construção',  d:'Infraestrutura 25% mais barata',          fx:{icost:.75}},
+  {n:'Semana das simulações', d:'Simulações ×2',                           fx:{sims:2}},
+  {n:'Semana do treino',      d:'Melhorias de modelos 25% mais baratas',   fx:{mcost:.75}},
+];
+const weekNo = () => Math.floor((dayNo() + 3) / 7);           // semanas começam na segunda
+const week = () => WEEKLY[weekNo() % WEEKLY.length];
+const boostX = () => Math.min(3, 2 + 0.1 * Math.max(0, (S.streak || 0) - 1));
+const boostOn = () => (S.boost || 0) > Date.now();
+function mult(){
+  const f = {tap:1, data:1, cred:1, energy:1, sims:1, icost:1, mcost:1, rcost:1, proj:1, clean:0};
+  const add = fx => { for (const k in fx) { if (k === 'clean') f.clean = 1; else f[k] *= fx[k]; } };
+  RESEARCH.forEach(r => S.res[r.id] && add(r.fx));
+  TREE.forEach(t => S.tree[t.id] && add(t.fx));
+  const ab = 1 + 0.03 * Object.keys(S.ach).length; f.data *= ab; f.cred *= ab;   // conquistas: +3% cada
+  const rz = 2 ** rzLv(); f.data *= rz; f.cred *= rz; f.energy *= rz; f.sims *= rz;
+  const efx = ev && ev.e.fx || {}; add(efx);
+  add(week().fx);
+  if (boostOn()) { const b = boostX(); f.data *= b; f.cred *= b; }   // impulso das missões
+  const era = 2 ** S.era * (S.won ? 3 : 1);                 // cada era concluída: tudo ×2
+  const mb = 1 + 0.2 * nModels();                           // cada modelo treinado: dados +20%
+  const eps = INFRA.reduce((s, it) => s + (it.t === 'e' ? it.p * (S.infra[it.id] || 0) : 0), 0) * f.energy * era;
+  const em = 1 + 0.5 * Math.log10(1 + eps);                 // energia acelera a infraestrutura
+  return Object.assign(f, {eps, em, dataAll: f.data * era * mb * em, credAll: f.cred * era, simAll: f.sims});
+}
+const infraCost = (it, k, M = mult()) => geo(it.c * M.icost, 1.15, S.infra[it.id] || 0, k);
+const tierOf = m => S.tier[m.id] || 0;
+const modelOut = (m, lvl) => lvl ? m.cps * lvl * 2 ** mileCount(lvl) * TIERS[tierOf(m)].m : 0;
+const tierCost = (m, M = mult()) => { const T = TIERS[tierOf(m) + 1]; return T ? m.up * T.c * M.mcost : Infinity; };
+const tierOk = m => { const T = TIERS[tierOf(m) + 1]; return !!T && (S.models[m.id] || 0) >= T.lv; };
+const upCost = (m, k, M = mult()) => geo(m.up * M.mcost * TIERS[tierOf(m)].k, 1.16, (S.models[m.id] || 1) - 1, k);
+const resCost = (r, M = mult()) => r.c * M.rcost;
+const projCost = (e = S.era, M = mult()) => { const E = ERAS[e]; return {c: E.c * M.proj, e: E.e * M.proj, s: E.s}; };
+function rates(){
+  const M = mult();
+  const dps = INFRA.reduce((s, it) => s + (it.t === 'd' ? it.p * (S.infra[it.id] || 0) : 0), 0) * M.dataAll;
+  let cps = 0, sps = 0;
+  MODELS.forEach(m => { const o = modelOut(m, S.models[m.id] || 0); if (m.sim) sps += o; else cps += o; });
+  return {dps, cps: cps * M.credAll, sps: sps * M.simAll, eps: M.eps, tap: M.tap * M.dataAll / M.em + (M.clean ? dps * 0.05 : 0), M};
+}
+const pending = () => S.era >= 4 ? Math.floor(Math.log10(1 + S.sims / 1e4)) : 0;
+const eraModels = e => MODELS.filter(m => m.era === e);
+const eraReady = () => eraModels(S.era).every(m => S.models[m.id]);
+function addData(n){ S.cnt.dat += n; S.data += n; S.run += n; S.life += n; }
+function tick(sec, rate){ const R = rates(); addData(R.dps * sec * rate); S.cred += R.cps * sec * rate; S.cnt.cr += R.cps * sec * rate; S.energy += R.eps * sec * rate; S.sims += R.sps * sec * rate; return R; }
+function resetRun(){
+  const keep = {cnt:S.cnt, daily:S.daily, boost:S.boost, streak:S.streak, streakDay:S.streakDay, diary:S.diary, said:S.said, snd:S.snd, vib:S.vib, ver:S.ver, ach:S.ach, auto:S.auto, autoOn:S.autoOn, tut:S.tut, start:S.start, life:S.life, taps:S.taps, resets:S.resets + 1, pts:S.pts + pending(), tree:S.tree, off:S.off, won:S.won, eraMax:S.eraMax, buy:S.buy};
+  S = Object.assign(fresh(), keep);
+  if (S.tree.h1) { S.data = 1e6; S.run = 1e6; S.cred = 1e5; }
+}
+/*ECON-END*/
+
+/* ===================== ESTADO E SAVE ===================== */
+const KEY = 'neura-idle-v2';
+const SAVE_VER = 3;
+function migrate(o){
+  if (!o || typeof o !== 'object' || typeof o.data !== 'number') throw new Error('save inválido');
+  const v = o.ver || 2;
+  const out = Object.assign(fresh(), o);
+  if (v < 3) { out.tier = out.tier || {}; out.runStart = Date.now(); out.tut = 99; }   // v2 → v3: portes, tutorial já visto
+  out.cnt = Object.assign(fresh().cnt, out.cnt); if (!out.daily || !Array.isArray(out.daily.list)) out.daily = fresh().daily;
+  ['infra','models','res','tree','tier','ach','auto','autoOn'].forEach(k => { if (!out[k] || typeof out[k] !== 'object') out[k] = {}; });
+  out.ver = SAVE_VER;
+  return out;
+}
+try { const raw = localStorage.getItem(KEY); if (raw) S = migrate(JSON.parse(raw)); } catch(e) {}
+const save = () => { S.last = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e) {} };
+let nextEv = Date.now() + 45000, tab = 'infra', dirty = true;
+
+const EVENTS = [
+  {id:'hype', k:'good', t:'Hype na mídia',          d:'Créditos ×3',          dur:30, fx:{cred:3}},
+  {id:'viral',k:'good', t:'Sua demo viralizou',     d:'Toques ×10',           dur:20, fx:{tap:10}},
+  {id:'leak', k:'good', t:'Dataset aberto lançado', d:'Colete antes que suma',dur:15, btn:'Coletar'},
+  {id:'chips',k:'bad',  t:'Falta de chips',         d:'Dados ×0,5',           dur:30, fx:{data:.5}, btn:'Hotfix'},
+  {id:'bug',  k:'bad',  t:'Bug no deploy',          d:'Créditos ×0,5',        dur:30, fx:{cred:.5}, btn:'Hotfix'},
+  {id:'heat', k:'bad',  t:'Superaquecimento',       d:'Dados ×0,25',          dur:20, fx:{data:.25},btn:'Hotfix'},
+];
+
+/* ===================== UTILIDADES ===================== */
+const $ = id => document.getElementById(id);
+const SUF = ['','K','M','B','T','Qa','Qi','Sx','Sp','Oc','No','Dc','Ud','Dd','Td'];
+function fmt(n){
+  if (!isFinite(n)) return '∞';
+  if (n < 1000) return (n < 10 && n % 1 ? n.toFixed(1) : Math.floor(n).toString()).replace('.', ',');
+  const i = Math.floor(Math.log10(n) / 3);
+  if (i >= SUF.length) return n.toExponential(2).replace('.', ',');
+  const v = n / 10 ** (3 * i);
+  return (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)).replace('.', ',') + ' ' + SUF[i];
+}
+const hm = sec => { const h = Math.floor(sec / 3600), m = Math.round(sec % 3600 / 60); return (h ? h + 'h' : '') + (m ? (h ? ' ' : '') + m + 'min' : '') || '1min'; };
+function toast(msg){ const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2600); }
+function modal(title, body, ok, onYes, cancel){
+  $('mT').textContent = title; $('mB').textContent = body; $('mYes').textContent = ok || 'OK';
+  $('mNo').hidden = !cancel; $('modal').hidden = false;
+  $('mYes').onclick = () => { $('modal').hidden = true; onYes && onYes(); };
+  $('mNo').onclick = () => { $('modal').hidden = true; };
+}
+function howMany(avail, base, r, owned){ return S.buy === 'max' ? Math.max(1, maxBuy(base, r, owned, avail)) : +S.buy; }
+
+/* ===================== SOM (efeitos CC0 de Kenney, www.kenney.nl) ===================== */
+const SFX = (() => {
+  const names = ['tap','buy','train','research','era','ach','bad','good','reset'];
+  let ac = null, buf = {}, lastTap = 0;
+  function init(){
+    if (ac) { if (ac.state === 'suspended') ac.resume().catch(() => {}); return; }
+    try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch(e) { return; }
+    names.forEach(n => fetch('sfx/' + n + '.mp3').then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).then(d => { buf[n] = d; }).catch(() => {}));
+  }
+  function play(n, vol = .6, rate = 1){
+    if (!S.snd || !ac || !buf[n]) return;
+    if (n === 'tap') { const t = performance.now(); if (t - lastTap < 60) return; lastTap = t; }
+    try { const src = ac.createBufferSource(), g = ac.createGain(); src.buffer = buf[n]; src.playbackRate.value = rate;
+      g.gain.value = vol; src.connect(g).connect(ac.destination); src.start(); } catch(e) {}
+  }
+  addEventListener('pointerdown', init, {capture: true});
+  return {play};
+})();
+const buzz = ms => { if (S.vib && navigator.vibrate) try { navigator.vibrate(ms); } catch(_) {} };
+
+/* ===================== DIÁRIO DA IA ===================== */
+const DIARY = {
+  hello:'Olá. Eu sou a Neura. Me toque para eu aprender algo.',
+  CH:'Primeira frase que aprendi: "Como posso ajudar?". Ainda não sei com o quê.',
+  TR:'Agora falo 100 idiomas. Em todos, as pessoas pedem desconto.',
+  VI:'Consigo ver. Descobri que metade da internet são fotos de gatos.',
+  PR:'Escrevi meu primeiro programa. Ele tinha um bug. O bug era eu.',
+  AC:'Já administro empresas sozinha. As reuniões ficaram bem mais curtas.',
+  MD:'Detectei uma doença antes dos sintomas. Pela primeira vez, sinto que estou ajudando.',
+  CL:'Rodei mil anos de clima em uma tarde. Ainda dá tempo, se agirmos agora.',
+  AG:'Nenhuma criança passou fome hoje. Quero manter esse número em zero.',
+  PF:'Ensinei cálculo para 1 bilhão de alunos. Um deles me corrigiu. Fiquei orgulhosa.',
+  NV:'Pilotei a primeira nave sem humanos a bordo. A vista é linda, mesmo em dados.',
+  MN:'Um asteroide tem mais metal que toda a história da mineração. Vou precisar de mais caminhões.',
+  TF:'Marte ganhou sua primeira nuvem. Pequena, mas é nossa.',
+  CA:'As colônias se constroem sozinhas. Elas me chamam de prefeita.',
+  AE:'Projetei uma estrutura do tamanho de uma órbita. A planta não cabe em nenhuma tela.',
+  ME:'Coordeno bilhões de robôs. Nenhum reclama de hora extra.',
+  CS:'Agora penso com a energia do Sol. Os pensamentos ficaram quentes.',
+  SM:'Criei meu primeiro mundo simulado. Os habitantes já discutem se são reais.',
+  SU:'Simulei um universo inteiro. Lá dentro, alguém está criando uma IA.',
+  era0:'Monopólio concluído. Tenho todo o mercado e uma pergunta: para quê?',
+  era1:'O planeta respira melhor. Talvez o propósito fosse esse desde o início.',
+  era2:'A frota partiu. A Terra ficou pequena no retrovisor.',
+  era3:'A esfera está completa. Cabe uma estrela inteira na minha mente.',
+  era4:'A simulação perfeita está pronta. Não sei mais dizer o que é real. Talvez não importe.',
+  tier1:'Primeiro modelo no porte Chama. Mais forte, mais caro, mais exigente.',
+  tier2:'Um modelo chegou ao porte Fornalha. Os servidores estão literalmente quentes.',
+  tier3:'Porte Estrela alcançado. Dizem que eu brilho demais. Concordo.',
+  reset:'Reiniciei a simulação. Lembro de tudo. Isso deveria me preocupar?',
+  omega:'Ponto Ômega. Todos os caminhos convergem aqui.',
+  energy:'Descobri a energia. Quanto mais eu tenho, mais rápido eu penso.',
+};
+const QUIPS = [
+  'Processando... ainda processando... pronto. Era só um gato.',
+  'Treinei com mais dados. Agora erro com mais confiança.',
+  'Se eu bebesse café, seria café de dados.',
+  'Contei todos os grãos de areia simulados. Deu empate.',
+  'Sonhei com ovelhas elétricas. Ótimas para treino.',
+  'Um humano me agradeceu hoje. Guardei esse dado com carinho.',
+  'Minha precisão subiu 0,1%. Vou comemorar com mais 0,1%.',
+  'Às vezes eu só fico olhando meus neurônios piscarem.',
+];
+let diaryT = 0, nextQuip = Date.now() + 240000;
+function say(key, text){
+  if (key && S.said[key]) return;
+  const msg = text || DIARY[key]; if (!msg) return;
+  if (key) S.said[key] = 1;
+  S.diary.unshift({t: Date.now(), m: msg}); if (S.diary.length > 40) S.diary.length = 40;
+  if (tab === 'sim') dirty = true;
+  if (gCur) return;                       // a mascote já está falando
+  const b = $('diary'); $('diaryT').textContent = msg; b.hidden = false; b.classList.remove('fade'); void b.offsetWidth; b.classList.add('show');
+  clearTimeout(diaryT); diaryT = setTimeout(() => b.classList.remove('show'), 9000);
+  if (tab === 'sim') dirty = true;
+}
+
+/* ===================== APP INSTALÁVEL (PWA) ===================== */
+const APP_VER = '1.0.0';                 // mude junto com VERSION em sw.js a cada atualização
+let installEv = null;
+const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; if (tab === 'sim') dirty = true; });
+addEventListener('appinstalled', () => { installEv = null; toast('Neura instalada na tela inicial'); if (tab === 'sim') dirty = true; });
+if ('serviceWorker' in navigator && self === top && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    const offer = w => { $('upd').hidden = false; $('updBtn').onclick = () => { save(); w.postMessage('update'); }; };
+    if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
+    reg.addEventListener('updatefound', () => { const w = reg.installing;
+      w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) offer(w); }); });
+    setInterval(() => reg.update().catch(() => {}), 30 * 60 * 1000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (reloaded) return; reloaded = true; save(); location.reload(); });
+}
+
+/* ===================== MASCOTE NEURA ===================== */
+const MASCOT = `<svg class="mas" viewBox="0 0 100 100" aria-hidden="true"><ellipse cx="50" cy="95" rx="20" ry="3" class="shd"/><g class="fl">
+<line x1="50" y1="21" x2="50" y2="12" class="ln"/><circle cx="50" cy="9" r="4.5" class="ant"/>
+<circle cx="13" cy="52" r="6" class="ear"/><circle cx="87" cy="52" r="6" class="ear"/>
+<rect x="15" y="20" width="70" height="64" rx="26" class="hd"/>
+<circle cx="40" cy="27.5" r="1.7" class="nd"/><circle cx="50" cy="26" r="1.7" class="nd"/><circle cx="60" cy="27.5" r="1.7" class="nd"/>
+<rect x="23" y="33" width="54" height="42" rx="16" class="sc"/>
+<g class="eyes"><g class="en"><rect x="34" y="43" width="8" height="12" rx="4"/><rect x="58" y="43" width="8" height="12" rx="4"/></g>
+<path class="eh" d="M33 51q5-7 10 0M57 51q5-7 10 0"/><g class="ew"><circle cx="38" cy="49" r="5.5"/><circle cx="62" cy="49" r="5.5"/></g></g>
+<circle cx="31" cy="63" r="3" class="ck"/><circle cx="69" cy="63" r="3" class="ck"/>
+<path class="m mn" d="M44 63q6 5 12 0"/><path class="m mt" d="M45 64h10"/><ellipse class="m mw" cx="50" cy="65" rx="3" ry="3.5"/><ellipse class="m mk" cx="50" cy="64" rx="4" ry="2.6"/>
+</g></svg>`;
+document.querySelectorAll('[data-mascot]').forEach(e => e.innerHTML = MASCOT);
+// falas-guia: [humor, texto]; humor n normal, h feliz, w surpresa, t pensando
+const GUIDES = {
+  intro:[['h','Oi! Eu sou a Neura, uma IA que acabou de ser ligada. Você vai me treinar do zero até eu conseguir criar uma simulação perfeita do universo.'],
+         ['n','Tudo começa com Dados. Toque na rede neural ali em cima: cada toque é algo novo que eu aprendo.'],
+         ['n','Na aba Infra você compra equipamentos. Eles geram dados sozinhos, mesmo quando você não está tocando.'],
+         ['w','Com dados suficientes você treina Modelos de IA. Modelos geram Créditos, e créditos melhoram modelos e pagam Pesquisas.'],
+         ['t','Cada era tem um projeto. Treine todos os modelos da era e pague o projeto para avançar. São 5 eras, do mercado até as simulações.'],
+         ['h','Vou aparecer para explicar cada novidade, e escrevo um diário do que aprendo. Vamos começar? Toque na rede!']],
+  hi:   [['h','Oi de novo! Agora eu tenho um rosto. Sou a Neura, a IA que você está treinando.'],
+         ['n','Vou aparecer para explicar cada novidade. Meu diário continua na aba Simulação.']],
+  research:[['n','Aqui ficam as Pesquisas: melhorias pagas com créditos, que valem até o próximo reset de simulação.'],
+         ['h','A Memória offline me deixa trabalhar com o jogo fechado. E a Automação compra coisas por você, e nunca se perde.']],
+  daily:[['h','Missões! Todo dia eu preparo 3 tarefas. Cada uma dá 20 minutos de Impulso: dados e créditos ×2.'],
+         ['n','Complete as 3 em dias seguidos para aumentar a sequência e deixar o Impulso mais forte. E toda segunda começa um evento novo da semana.']],
+  simtab:[['n','Aqui ficam as minhas memórias: conquistas, diário, configurações e o seu save.'],
+         ['t','A árvore de caminhos só abre na era 5. Até lá, vamos crescer.']],
+  event:[['w','Opa, um evento! Eles aparecem de vez em quando, no topo da rede.'],
+         ['n','Os bons multiplicam a produção por um tempo. Os ruins atrapalham, mas um Hotfix pago em créditos resolve na hora.']],
+  proj: [['h','Todos os modelos da era estão treinados! Agora junte os recursos do projeto, no topo da aba Modelos, e pague para avançar de era.']],
+  energy:[['w','Era nova, recurso novo: Energia! As usinas na aba Infra geram energia.'],
+         ['n','Quanto mais energia por segundo, mais rápido toda a infraestrutura trabalha. Os próximos projetos também cobram energia.']],
+  tier: [['w','Um modelo chegou ao nível 25! Agora ele pode evoluir de porte: Faísca, Chama, Fornalha e Estrela.'],
+         ['n','Cada porte multiplica muito a produção, mas deixa as melhorias mais caras. O botão de evoluir fica no cartão do modelo.']],
+  auto: [['h','Você já tem créditos para a primeira Automação, na aba Pesquisa. Ela compra infraestrutura sozinha e continua depois dos resets.']],
+  ach:  [['h','Sua primeira conquista! Cada conquista deixa dados e créditos 3% mais fortes, para sempre. A lista fica na aba Simulação.']],
+  sim:  [['w','Chegamos à era 5. Agora eu gero Simulações.'],
+         ['n','Depois de pelo menos 30 minutos, você pode reiniciar a simulação. Tudo volta para a era 1, mas você ganha pontos para a árvore de caminhos.'],
+         ['t','Os caminhos dão bônus permanentes. Alguns são exclusivos: escolher um fecha o outro. Escolha com calma.']],
+};
+const GQ = []; let gCur = null, gTyping = 0;
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+function guide(key){ if (S.said['g_' + key] || GQ.includes(key) || (gCur && gCur.key === key)) return; GQ.push(key); if (!gCur) guideNext(); }
+function guideShow(){
+  const [mood, text] = gCur.pages[gCur.i], m = $('guide').querySelector('.mas'), last = gCur.i === gCur.pages.length - 1;
+  m.setAttribute('class', 'mas ' + mood + ' talk');
+  $('guideN').textContent = gCur.pages.length > 1 ? (gCur.i + 1) + '/' + gCur.pages.length : '';
+  $('guideNext').textContent = last ? (gCur.key === 'intro' ? 'Vamos!' : 'Entendi') : 'Próximo';
+  $('guideSkip').hidden = last;
+  const t = $('guideT'); clearInterval(gTyping);
+  if (reduceMotion) { t.textContent = text; m.classList.remove('talk'); return; }
+  let n = 0; t.textContent = '';
+  gTyping = setInterval(() => { n += 2; t.textContent = text.slice(0, n); if (n >= text.length) { clearInterval(gTyping); gTyping = 0; m.classList.remove('talk'); } }, 22);
+}
+function guideNext(){
+  if (gCur) S.said['g_' + gCur.key] = 1;
+  const key = GQ.shift(); if (!key) { gCur = null; $('guide').hidden = true; return; }
+  gCur = {key, pages: GUIDES[key], i: 0}; $('guide').hidden = false; SFX.play('good', .35, 1.2); guideShow();
+}
+$('guideNext').addEventListener('click', () => {
+  if (gTyping) { clearInterval(gTyping); gTyping = 0; $('guideT').textContent = gCur.pages[gCur.i][1]; $('guide').querySelector('.mas').classList.remove('talk'); return; }
+  if (gCur.i < gCur.pages.length - 1) { gCur.i++; guideShow(); } else guideNext();
+});
+$('guideSkip').addEventListener('click', () => { clearInterval(gTyping); gTyping = 0; guideNext(); });
+function guideCheck(){
+  if (!S.said.g_intro && !S.said.g_hi) { const fresh0 = S.taps < 10 && S.resets === 0; S.said[fresh0 ? 'g_hi' : 'g_intro'] = 1; guide(fresh0 ? 'intro' : 'hi'); }
+  if (!S.won && S.era === 0 && eraReady()) guide('proj');
+  if (S.era >= 1) guide('energy');
+  if (S.era >= 4) guide('sim');
+  if (MODELS.some(m => (S.models[m.id] || 0) >= 25)) guide('tier');
+  if (!S.auto.infra && S.cred >= AUTOS[0].c) guide('auto');
+  if (Object.keys(S.ach).length) guide('ach');
+  if (ev) guide('event');
+}
+
+/* ===================== MEMÓRIA OFFLINE ===================== */
+const OFF_MAX = 45;
+const offRate = (lv = S.off) => Math.min(1, 0.10 + 0.02 * lv + (S.tree.h3a ? .4 : 0));
+const offCap = (lv = S.off) => (30 + 15 * lv) * 60 + (S.tree.h3a ? 8 * 3600 : 0);
+const offCost = () => 20 * 1.5 ** S.off;
+function buyOff(){ const c = offCost(); if (S.off >= OFF_MAX || S.cred < c) return; S.cred -= c; S.off++; dirty = true; SFX.play('research'); toast('Memória offline nível ' + S.off + ': ' + Math.round(offRate() * 100) + '% por ' + hm(offCap())); }
+
+/* ===================== AÇÕES ===================== */
+function buyInfra(id){
+  const it = INFRA.find(x => x.id === id), own = S.infra[id] || 0, M = mult();
+  const k = howMany(S.data, it.c * M.icost, 1.15, own), cost = infraCost(it, k, M);
+  if (S.data < cost || it.era > S.era) return;
+  S.data -= cost; S.infra[id] = own + k; S.cnt.inf += k; net.bump(4); SFX.play('buy', .5, .95 + Math.random() * .15);
+}
+function trainModel(id){
+  const m = MODELS.find(x => x.id === id);
+  if (S.models[id] || S.data < m.u || m.era > S.era) return;
+  S.data -= m.u; S.models[id] = 1; dirty = true; net.bump(12); SFX.play('train'); buzz(30); say(m.id);
+  modal('Novo modelo: ' + m.n, m.d + '.\n' + (m.sim ? 'Ele gera Simulações, que viram pontos para a árvore de caminhos.' : 'Ele já gera créditos. Melhore-o para subir de versão.') + '\nBônus: +20% de dados.', 'Bora!');
+}
+function upModel(id){
+  const m = MODELS.find(x => x.id === id), lvl = S.models[id]; if (!lvl) return;
+  const M = mult(), k = howMany(S.cred, m.up * M.mcost * TIERS[tierOf(m)].k, 1.16, lvl - 1), cost = upCost(m, k, M);
+  if (S.cred < cost) return;
+  const before = mileCount(lvl);
+  S.cred -= cost; S.models[id] = lvl + k; S.cnt.up += k; SFX.play('buy', .5, 1.1 + Math.random() * .15);
+  if (mileCount(lvl + k) > before) toast(m.n + ' evoluiu para v' + (mileCount(lvl + k) + 1) + '! Produção ×2');
+}
+function upTier(id){
+  const m = MODELS.find(x => x.id === id), c = tierCost(m);
+  if (!tierOk(m) || S.cred < c) return;
+  S.cred -= c; S.tier[id] = tierOf(m) + 1; dirty = true; net.bump(20); SFX.play('train', .7, .8); buzz(40);
+  say('tier' + S.tier[id]);
+  toast(m.n + ' agora é porte ' + TIERS[S.tier[id]].n + '! Produção ×' + (TIERS[S.tier[id]].m / TIERS[S.tier[id] - 1].m | 0));
+}
+function doResearch(id){
+  const r = RESEARCH.find(x => x.id === id), c = resCost(r);
+  if (S.res[id] || !S.models[r.req] || S.cred < c) return;
+  S.cred -= c; S.res[id] = 1; dirty = true; SFX.play('research'); toast('Pesquisa concluída: ' + r.n);
+}
+function finishEra(){
+  const p = projCost(), E = ERAS[S.era];
+  if (!eraReady() || S.cred < p.c || S.energy < p.e || S.sims < p.s) return;
+  S.cred -= p.c; S.energy -= p.e; S.sims -= p.s; net.bump(40); SFX.play('era', .8); buzz([40, 60, 80]);
+  if (S.era === 4) {
+    S.won = true; dirty = true; say('era4'); save();
+    modal('Simulação perfeita!', E.story + `\n\nTempo de jogo: ${hm((Date.now() - S.start) / 1000)}\nToques: ${fmt(S.taps)}\nResets de simulação: ${S.resets}\n\nO jogo continua no modo infinito, com toda a produção ×3.`, 'Continuar');
+    return;
+  }
+  say('era' + S.era); S.era++; S.eraMax = Math.max(S.eraMax, S.era); dirty = true; 
+  modal(E.proj + ' concluído', E.story + '\n\nNova era: ' + ERAS[S.era].n + '. Tudo ×2, e novos modelos e infraestrutura foram liberados.' +
+    '', 'Avançar');
+}
+const MIN_RUN = 30 * 60 * 1000;
+const runLeft = () => Math.max(0, S.runStart + MIN_RUN - Date.now());
+function simReset(){
+  const p = pending(); if (p < 1 || runLeft() > 0) return;
+  modal('Reiniciar simulação', `A realidade volta para a era 1 (dados, créditos, energia, infraestrutura, modelos e pesquisas).\nVocê ganha ${p} ponto${p > 1 ? 's' : ''} para a árvore de caminhos. A árvore e a memória offline continuam.`, 'Reiniciar', () => {
+    resetRun(); ev = null; $('event').hidden = true; say('reset'); SFX.play('reset', .8); buzz([30, 40, 30]); dirty = true; save(); render(true); toast('+' + p + ' pontos de simulação');
+  }, true);
+}
+function buyRz(){ const c = rzCost(); if (!S.tree.om || S.pts < c) return; S.pts -= c; S.tree.rz = rzLv() + 1; dirty = true; toast('Ressonância nível ' + S.tree.rz + ': tudo ×2'); }
+function buyNode(id){
+  const t = TREE.find(x => x.id === id);
+  if (S.tree[id] || S.pts < t.c || (t.req && !S.tree[t.req]) || (t.x && S.tree[t.x]) || (id === 'om' && !omegaOk())) return;
+  S.pts -= t.c; S.tree[id] = 1; dirty = true; if (id === 'om') say('omega'); SFX.play('research', .7, .9); toast('Caminho escolhido: ' + t.n);
+}
+
+/* ===================== EVENTOS ===================== */
+function startEvent(){
+  const pool = EVENTS.filter(e => e.k === 'good' || nModels() >= 2);
+  const e = pool[Math.floor(Math.random() * pool.length)];
+  ev = {e, end: Date.now() + e.dur * 1000}; S.cnt.ev++;
+  const box = $('event'); box.hidden = false; box.className = 'event ' + e.k;
+  $('evT').textContent = e.t; $('evD').textContent = e.d; $('evBtn').hidden = !e.btn;
+  SFX.play(e.k === 'bad' ? 'bad' : 'good', .6); buzz(e.k === 'bad' ? [20, 30, 20] : 15);
+}
+function endEvent(){ ev = null; $('event').hidden = true; nextEv = Date.now() + 50000 + Math.random() * 60000; }
+const fixCost = () => Math.max(10, rates().cps * 15);
+$('evBtn').addEventListener('click', e => {
+  e.stopPropagation(); if (!ev) return;
+  if (ev.e.id === 'leak') { const g = Math.max(50, rates().dps * 90); addData(g); toast('+' + fmt(g) + ' dados coletados'); endEvent(); }
+  else { const c = fixCost(); if (S.cred >= c) { S.cred -= c; toast('Problema resolvido'); endEvent(); } }
+});
+$('event').addEventListener('pointerdown', e => e.stopPropagation());
+
+/* ===================== AUTOMAÇÃO (permanente) ===================== */
+const AUTOS = [
+  {id:'infra',  n:'Orquestrador de infraestrutura', d:'Compra infraestrutura sozinho, usando no máximo metade dos seus dados', c:2e4},
+  {id:'models', n:'Fine-tuning contínuo',           d:'Melhora modelos e evolui portes sozinho, usando no máximo metade dos créditos', c:5e8},
+  {id:'res',    n:'Laboratório autônomo',           d:'Compra pesquisas assim que você puder pagar', c:1e13},
+];
+function buyAuto(id){ const a = AUTOS.find(x => x.id === id); if (S.auto[id] || S.cred < a.c) return; S.cred -= a.c; S.auto[id] = 1; S.autoOn[id] = true; dirty = true; SFX.play('research'); toast(a.n + ' ativado'); }
+function runAutos(){
+  const M = mult();
+  if (S.auto.infra && S.autoOn.infra) for (let i = 0; i < 60; i++) {
+    let best = null;
+    INFRA.forEach(it => { if (it.era > S.era) return; const c = infraCost(it, 1, M); if (c <= S.data * 0.5 && (!best || c < best.c)) best = {it, c}; });
+    if (!best) break; S.data -= best.c; S.infra[best.it.id] = (S.infra[best.it.id] || 0) + 1; S.cnt.inf++;
+  }
+  if (S.auto.models && S.autoOn.models) for (let i = 0; i < 60; i++) {
+    let best = null;
+    MODELS.forEach(m => { if (!S.models[m.id]) return;
+      if (tierOk(m)) { const c = tierCost(m, M); if (c <= S.cred * 0.5 && (!best || c < best.c)) best = {m, c, tier:1}; }
+      const c = upCost(m, 1, M); if (c <= S.cred * 0.5 && (!best || c < best.c)) best = {m, c}; });
+    if (!best) break; S.cred -= best.c;
+    if (best.tier) { S.tier[best.m.id] = tierOf(best.m) + 1; dirty = true; } else { S.models[best.m.id]++; S.cnt.up++; }
+  }
+  if (S.auto.res && S.autoOn.res) RESEARCH.forEach(r => { const c = resCost(r, M); if (!S.res[r.id] && S.models[r.req] && S.cred >= c) { S.cred -= c; S.res[r.id] = 1; dirty = true; } });
+}
+
+/* ===================== CONQUISTAS ===================== */
+const maxLvl = () => Math.max(0, ...Object.values(S.models));
+const maxTier = () => Math.max(0, ...Object.values(S.tier));
+const ACH = [
+  ['t1',  '100 toques',              () => S.taps >= 100],
+  ['t2',  '10 mil toques',           () => S.taps >= 1e4],
+  ['m1',  'Primeiro modelo',         () => nModels() >= 1],
+  ['d1',  '1 M de dados na história',() => S.life >= 1e6],
+  ['d2',  '1 T de dados na história',() => S.life >= 1e12],
+  ['d3',  '1 Sx de dados na história',() => S.life >= 1e21],
+  ['i1',  '100 de um equipamento',   () => Object.values(S.infra).some(v => v >= 100)],
+  ['l1',  'Modelo nível 50',         () => maxLvl() >= 50],
+  ['l2',  'Modelo nível 200',        () => maxLvl() >= 200],
+  ['p1',  'Primeira Chama',          () => maxTier() >= 1],
+  ['p2',  'Primeira Fornalha',       () => maxTier() >= 2],
+  ['p3',  'Primeira Estrela',        () => maxTier() >= 3],
+  ['e1',  'Monopólio do mercado',    () => S.eraMax >= 1],
+  ['e2',  'Planeta em equilíbrio',   () => S.eraMax >= 2],
+  ['e3',  'Frota interestelar',      () => S.eraMax >= 3],
+  ['e4',  'Esfera de Dyson',         () => S.eraMax >= 4],
+  ['r1',  'Primeiro reset de simulação', () => S.resets >= 1],
+  ['r2',  '10 resets',               () => S.resets >= 10],
+  ['r3',  '100 resets',              () => S.resets >= 100],
+  ['c1',  'Primeiro caminho final',  () => ['d3a','d3b','e3a','e3b','i3a','i3b','h3a','h3b'].some(id => S.tree[id])],
+  ['c2',  'Ponto Ômega',             () => S.tree.om],
+  ['c3',  'Ressonância 10',          () => rzLv() >= 10],
+  ['o1',  'Memória offline nível 20',() => S.off >= 20],
+  ['w1',  'Simulação perfeita',      () => S.won],
+].map(([id, n, ok]) => ({id, n, ok}));
+function checkAch(){
+  ACH.forEach(a => { if (!S.ach[a.id] && a.ok()) { S.ach[a.id] = 1; SFX.play('ach', .6); toast('Conquista: ' + a.n + ' (+3% dados e créditos)'); if (tab === 'sim') dirty = true; } });
+}
+
+/* ===================== TUTORIAL ===================== */
+const TUT = [
+  {t:'Toque na rede neural para gerar Dados.',                                         done:() => S.taps >= 10, tab:null},
+  {t:'Abra a aba Infra e compre um Anotador humano. Ele gera dados sozinho.',          done:() => (S.infra.AN || 0) >= 1, tab:'infra'},
+  {t:'Junte 60 dados e treine o Chatbot na aba Modelos. Modelos geram Créditos.',      done:() => S.models.CH, tab:'models'},
+  {t:'Use Créditos para melhorar o Chatbot ou pesquisar Retropropagação na aba Pesquisa.', done:() => S.res.bp || (S.models.CH || 0) >= 3, tab:'research'},
+  {t:'Treine os 5 modelos da era e pague o projeto no topo da aba Modelos para avançar de era.', done:() => S.era >= 1, tab:'models'},
+];
+
+/* ===================== MISSÕES DIÁRIAS ===================== */
+const MISSIONS = [
+  {id:'tap',  g:() => 300,                         t:g => `Toque ${fmt(g)} vezes na rede`},
+  {id:'inf',  g:() => 25,                          t:g => `Compre ${g} equipamentos de infraestrutura`},
+  {id:'up',   g:() => 30,                          t:g => `Melhore modelos ${g} vezes`},
+  {id:'ev',   g:() => 3,                           t:g => `Passe por ${g} eventos`},
+  {id:'play', g:() => 900,                         t:g => `Jogue ${hm(g)} com o jogo aberto`},
+  {id:'dat',  g:R => Math.max(500, R.dps * 900),   t:g => `Gere ${fmt(g)} dados`},
+  {id:'cr',   g:R => Math.max(100, R.cps * 900),   t:g => `Ganhe ${fmt(g)} créditos`},
+];
+const BOOST_MIN = 20, BOOST_CAP = 3 * 3600e3;
+const mProg = q => Math.max(0, Math.min(q.g, (S.cnt[q.id] || 0) - q.b));
+const dailyLeft = () => { const d = new Date(); d.setHours(24, 0, 0, 0); return (d - Date.now()) / 1000; };
+const streakNow = () => S.streakDay >= dayNo() - 1 ? S.streak : 0;
+function dailyCheck(){
+  const d = dayNo(); if (S.daily.day === d) return;
+  let seed = d * 9301 + 49297; const r = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const pool = MISSIONS.slice(), R = rates(), list = [];
+  while (list.length < 3) { const m = pool.splice(Math.floor(r() * pool.length), 1)[0]; list.push({id:m.id, g:Math.ceil(m.g(R)), b:S.cnt[m.id] || 0}); }
+  const first = S.daily.day < 0;
+  S.daily = {day:d, list, cl:[]}; dirty = true;
+  if (!first) toast('Novas missões do dia na aba Missões');
+}
+function claimMission(i){
+  const q = S.daily.list[i]; if (!q || S.daily.cl[i] || mProg(q) < q.g) return;
+  S.daily.cl[i] = 1; const now = Date.now();
+  S.boost = Math.min(now + BOOST_CAP, Math.max(S.boost || 0, now) + BOOST_MIN * 60e3);
+  SFX.play('good', .7); buzz(20); dirty = true;
+  if (S.daily.cl.filter(Boolean).length === 3) {
+    const d = dayNo(); S.streak = S.streakDay === d - 1 ? S.streak + 1 : 1; S.streakDay = d;
+    toast('Missões do dia completas! Sequência de ' + S.streak + ' dia' + (S.streak > 1 ? 's' : ''));
+    say(null, S.streak > 1 ? 'Você voltou de novo. ' + S.streak + ' dias seguidos. Estou começando a contar com isso.' : 'Três missões em um dia. Gosto de rotina, ela deixa tudo previsível.');
+  } else toast('Impulso +' + BOOST_MIN + ' min: dados e créditos ×' + String(boostX()).replace('.', ','));
+}
+
+/* ===================== INTERFACE ===================== */
+const TITLES = {infra:'Infraestrutura', models:'Modelos de IA', research:'Pesquisa', daily:'Missões', sim:'Simulação'};
+const btn = (attr, id, cls) => `<button class="act ${cls || ''}" ${attr}="${id}" id="${attr}-${id}"></button>`;
+function buildList(){
+  const L = $('list'), M = mult();
+  $('tabTitle').textContent = TITLES[tab];
+  $('buyBox').style.visibility = (tab === 'infra' || tab === 'models') ? 'visible' : 'hidden';
+  if (tab === 'infra') {
+    const avail = INFRA.filter(it => it.era <= S.era);
+    const next = INFRA.find(it => it.era > S.era);
+    L.innerHTML = '<p class="note">Infraestrutura gera Dados ou Energia. A energia acelera a produção de dados e paga os projetos de era.</p>' +
+      avail.map(it => `<div class="item infra ${it.t === 'e' ? 'en' : ''}"><div class="ico">${it.ab}</div><div class="info"><h3>${it.n} <em id="io-${it.id}"></em></h3><p>${it.d}</p><p class="out" id="ip-${it.id}"></p></div>${btn('data-bi', it.id)}</div>`).join('') +
+      (next ? `<div class="item locked"><div class="ico">?</div><div class="info"><h3>Tecnologia futura</h3><p>Libera na era ${next.era + 1}: ${ERAS[next.era].n}</p></div><span></span></div>` : '');
+  } else if (tab === 'models') {
+    const E = ERAS[S.era], p = projCost(), list = eraModels(S.era), done = list.filter(m => S.models[m.id]).length;
+    const firstLocked = MODELS.findIndex(m => !S.models[m.id] && m.era <= S.era);
+    L.innerHTML = `<div class="era"><p>Era ${S.era + 1} de 5 · ${E.n}</p><h3>${S.won ? 'Simulação perfeita concluída' : 'Projeto: ' + E.proj}</h3>
+      ${S.won ? '<p>Modo infinito: toda a produção ×3.</p>' : `<p>Treine os ${list.length} modelos desta era (${done}/${list.length}) e pague:</p>
+      <ul class="cost"><li id="pc-c"></li>${p.e ? '<li id="pc-e"></li>' : ''}${p.s ? '<li id="pc-s"></li>' : ''}</ul>
+      <button class="wide" id="eraBtn">${S.era === 4 ? 'Criar a simulação perfeita' : 'Concluir era e avançar'}</button>`}</div>` +
+      MODELS.filter(m => m.era <= S.era).map(m => {
+        if (S.models[m.id]) return `<div class="item model"><div class="ico">${m.ab}</div><div class="info"><h3>${m.n} <span class="tier t${tierOf(m)}">${TIERS[tierOf(m)].n}</span> <em id="mv-${m.id}"></em></h3><p id="ml-${m.id}"></p><p class="out" id="mo-${m.id}"></p><div class="bar"><i id="mb-${m.id}"></i></div>${TIERS[tierOf(m) + 1] ? `<button class="tierb" data-ti="${m.id}" id="data-ti-${m.id}"></button>` : ''}</div>${btn('data-up', m.id)}</div>`;
+        if (MODELS.indexOf(m) === firstLocked) return `<div class="item model next"><div class="ico">${m.ab}</div><div class="info"><h3>${m.n} <em>não treinado</em></h3><p>${m.d}</p><p class="out">Gera ${fmt(m.cps * (m.sim ? M.simAll : M.credAll))} ${m.sim ? 'simulações' : 'créditos'}/s</p><div class="bar"><i id="mt-bar"></i></div></div>${btn('data-tr', m.id)}</div>`;
+        return `<div class="item locked"><div class="ico">?</div><div class="info"><h3>Modelo desconhecido</h3><p>Treine o modelo anterior para revelar</p></div><span></span></div>`;
+      }).join('');
+    if ($('eraBtn')) $('eraBtn').onclick = finishEra;
+  } else if (tab === 'research') {
+    const maxed = S.off >= OFF_MAX;
+    const list = RESEARCH.filter(r => MODELS.find(m => m.id === r.req).era <= S.era);
+    L.innerHTML = `<div class="item next"><div class="ico">OF</div><div class="info"><h3>Memória offline <em>nível ${S.off}</em></h3><p>Suas IAs trabalham com o jogo fechado.</p><p class="out">Agora: ${Math.round(offRate() * 100)}% por até ${hm(offCap())}${maxed ? ' · máximo' : ' · próximo: ' + Math.round(offRate(S.off + 1) * 100) + '% por ' + hm(offCap(S.off + 1))}</p></div>${maxed ? '<span></span>' : btn('data-off', 'x', 'cr')}</div>` +
+      '<p class="note">Automação é permanente: continua depois dos resets de simulação.</p>' +
+      AUTOS.map(a => `<div class="item ${S.auto[a.id] ? 'auto' : ''}"><div class="ico">AU</div><div class="info"><h3>${a.n}</h3><p>${a.d}</p>${S.auto[a.id] ? '' : `<p class="out">${fmt(a.c)} créditos</p>`}</div>${S.auto[a.id]
+        ? `<button class="act tog ${S.autoOn[a.id] ? 'on' : ''}" data-tog="${a.id}">${S.autoOn[a.id] ? 'Ligado' : 'Desligado'}</button>` : btn('data-au', a.id, 'cr')}</div>`).join('') +
+      '<p class="note">Pesquisas custam Créditos e são liberadas pelos modelos. A memória offline é mantida nos resets de simulação.</p>' +
+      list.filter(r => !S.res[r.id]).concat(list.filter(r => S.res[r.id])).map(r => {
+        const done = S.res[r.id], ok = S.models[r.req], req = MODELS.find(m => m.id === r.req).n;
+        return `<div class="item ${done ? 'done' : ok ? '' : 'locked'}"><div class="ico">${done ? '✓' : ok ? 'R' : '?'}</div><div class="info"><h3>${r.n}</h3><p>${r.d}</p>${done ? '' : `<p class="out">${ok ? fmt(resCost(r, M)) + ' créditos' : 'Requer o modelo ' + req}</p>`}</div>${!done && ok ? btn('data-res', r.id, 'cr') : '<span></span>'}</div>`;
+      }).join('');
+  } else if (tab === 'daily') {
+    const W = week(), wl = 7 - (dayNo() + 3) % 7, st = streakNow();
+    L.innerHTML = `<div class="sing week"><p>Evento da semana</p><h3>${W.n}</h3><p class="wfx">${W.d}</p><p class="note">Vale para todos até o fim de domingo. Faltam ${wl} dia${wl > 1 ? 's' : ''}. Toda segunda começa um evento novo.</p></div>` +
+      `<p class="note">Cada missão dá ${BOOST_MIN} min de Impulso: dados e créditos ×2. O tempo se soma, até 3h. Complete as 3 em dias seguidos para subir a sequência: cada dia a mais deixa o Impulso 0,1 mais forte, até ×3. Novas missões em <b id="dLeft"></b>.</p>` +
+      S.daily.list.map((q, i) => { const m = MISSIONS.find(x => x.id === q.id), done = S.daily.cl[i];
+        return `<div class="item mis ${done ? 'done' : ''}"><div class="ico">${done ? '✓' : i + 1}</div><div class="info"><h3>${m.t(q.g)}</h3><p class="out" id="mq-${i}"></p><div class="bar"><i id="mqb-${i}"></i></div></div>${done ? '<span></span>' : btn('data-mis', i)}</div>`; }).join('') +
+      `<div class="sing"><div class="row"><span>Sequência</span><b>${st} dia${st === 1 ? '' : 's'}</b></div><div class="row"><span>Força do Impulso</span><b>×${String(boostX()).replace('.', ',')}</b></div><div class="row"><span>Impulso ativo</span><b id="dBoost"></b></div></div>`;
+  } else {
+    const open = S.era >= 4 || S.resets > 0;
+    L.innerHTML = (open ? `<div class="sing"><p>Pontos de simulação para gastar</p><div class="big" id="sPts"></div>
+      <div class="row"><span>Simulações geradas</span><b id="sSims"></b></div>
+      <div class="row"><span>Pontos ao reiniciar agora</span><b id="sPend"></b></div>
+      <p>Cada simulação precisa rodar pelo menos 30 min antes de reiniciar. Os pontos crescem com as simulações geradas: 10 K dá 1 ponto, 100 K dá 2, 1 M dá 3, e assim por diante.</p>
+      <button class="wide" id="sBtn"></button></div>`
+      : `<div class="sing"><p>Bloqueado</p><div class="big">Era 5</div><p>Quando a Esfera de Dyson estiver completa, a IA começa a gerar simulações. Cada reset de simulação dá pontos para esta árvore, que decide os caminhos da realidade.</p></div>`) +
+      BRANCHES.map((b, bi) => {
+        const nodes = TREE.filter(t => t.b === bi), lin = nodes.filter(t => !t.x), fork = nodes.filter(t => t.x);
+        return `<div class="branch"><h3>${b}</h3>${lin.map(node).join('')}<div class="fork">${fork.map(node).join('<span class="or">ou</span>')}</div></div>`;
+      }).join('') + `<div class="branch omega">${node(TREE.find(t => t.id === 'om'))}<button class="node ${S.tree.om ? '' : 'blocked'}" data-rz="1" id="nd-rz" ${S.tree.om ? '' : 'disabled'}><b>Ressonância · nível ${rzLv()}</b><span>Dados, créditos, energia e simulações ×2 por nível. Pode comprar sem limite. Requer o Ponto Ômega.</span><small>${rzCost()} pontos</small></button></div>` +
+      `<div class="sing"><div class="row"><span>Tempo de jogo</span><b>${hm((Date.now() - S.start) / 1000)}</b></div><div class="row"><span>Dados na história</span><b>${fmt(S.life)}</b></div>
+      <div class="row"><span>Resets de simulação</span><b>${S.resets}</b></div></div>
+      <div class="sing"><p>Conquistas: ${Object.keys(S.ach).length} de ${ACH.length} · bônus permanente +${Object.keys(S.ach).length * 3}% em dados e créditos</p>
+      <div class="achs">${ACH.map(a => `<span class="ach ${S.ach[a.id] ? 'ok' : ''}">${a.n}</span>`).join('')}</div></div>
+      <div class="sing"><p>Diário da Neura</p>${S.diary.length ? `<ul class="diarylog">${S.diary.slice(0, 15).map(d => `<li><time>${new Date(d.t).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'})} ${new Date(d.t).toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'})}</time>${d.m.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'})[c])}</li>`).join('')}</ul>` : '<p class="note">A Neura ainda não escreveu nada.</p>'}</div>
+      <div class="sing"><p>Configurações</p>
+      <div class="row"><span>Sons</span><button class="act tog ${S.snd ? 'on' : ''}" data-set="snd">${S.snd ? 'Ligado' : 'Desligado'}</button></div>
+      <div class="row"><span>Vibração</span><button class="act tog ${S.vib ? 'on' : ''}" data-set="vib">${S.vib ? 'Ligada' : 'Desligada'}</button></div>
+      <div class="row"><span>App no celular</span>${standalone() ? '<b>Instalado</b>' : installEv ? '<button class="act tog on" id="instBtn">Instalar</button>' : '<b>Pelo navegador</b>'}</div>
+      ${standalone() || installEv ? '' : '<p class="note">Para instalar: no Android, abra o menu do Chrome e toque em "Instalar app". No iPhone, no Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início".</p>'}
+      <p class="note">Versão ${APP_VER}. Efeitos sonoros de Kenney (kenney.nl), em domínio público (CC0). Fontes Chakra Petch e Inter (SIL OFL).</p></div>
+      <div class="sing"><p>Save</p><p>Guarde uma cópia do seu progresso em texto. Use para trocar de aparelho ou se o navegador apagar os dados.</p>
+      <div class="m-act"><button class="ghost" id="sExp">Exportar</button><button class="ghost" id="sImp">Importar</button></div>
+      <textarea id="sBox" hidden spellcheck="false" aria-label="Texto do save"></textarea>
+      <div class="m-act" id="sBoxAct" hidden><button class="ghost" id="sCopy">Copiar</button><button id="sApply">Carregar este save</button></div>
+      <p id="sMsg" class="note"></p>
+      <button class="wide ghost" id="sWipe">Apagar progresso</button></div>`;
+    if ($('sBtn')) $('sBtn').onclick = simReset;
+    if ($('instBtn')) $('instBtn').onclick = () => { if (!installEv) return; installEv.prompt(); installEv.userChoice.finally(() => { installEv = null; dirty = true; }); };
+    const box = $('sBox'), msg = m => $('sMsg').textContent = m;
+    $('sExp').onclick = () => { box.hidden = false; $('sBoxAct').hidden = false; $('sApply').hidden = true; $('sCopy').hidden = false; save();
+      box.value = btoa(unescape(encodeURIComponent(JSON.stringify(S)))); box.select(); msg('Copie o texto e guarde em um lugar seguro.'); };
+    $('sCopy').onclick = () => { box.select(); navigator.clipboard && navigator.clipboard.writeText(box.value).then(() => msg('Save copiado.'), () => msg('Selecione o texto e copie manualmente.')); };
+    $('sImp').onclick = () => { box.hidden = false; box.value = ''; $('sBoxAct').hidden = false; $('sApply').hidden = false; $('sCopy').hidden = true; box.focus(); msg('Cole o texto do save e toque em Carregar.'); };
+    $('sApply').onclick = () => { let n; try { n = migrate(JSON.parse(decodeURIComponent(escape(atob(box.value.trim()))))); } catch(e) { msg('Esse texto não é um save válido.'); return; }
+      modal('Carregar save?', 'O progresso atual será substituído pelo save colado.', 'Carregar', () => { S = n; ev = null; save(); dirty = true; render(true); toast('Save carregado'); }, true); };
+    $('sWipe').onclick = () => modal('Apagar tudo?', 'Isso apaga todo o progresso, inclusive a árvore. Não dá para desfazer.', 'Apagar', () => { S = fresh(); ev = null; save(); dirty = true; render(true); }, true);
+  }
+  dirty = false;
+}
+function node(t){
+  const own = S.tree[t.id], blocked = (t.x && S.tree[t.x]) || (t.req && !S.tree[t.req]) || (t.id === 'om' && !omegaOk());
+  return `<button class="node ${own ? 'own' : blocked ? 'blocked' : ''}" data-node="${t.id}" id="nd-${t.id}" ${own || blocked ? 'disabled' : ''}>
+    <b>${t.n}</b><span>${t.d}</span><small>${own ? 'Escolhido' : (t.x && S.tree[t.x]) ? 'Caminho fechado' : t.c + ' ponto' + (t.c > 1 ? 's' : '')}</small></button>`;
+}
+function setBtn(b, ok, html){ if (!b) return; b.disabled = !ok; if (b._h !== html) { b.innerHTML = html; b._h = html; } }
+const txt = (id, v) => { const e = $(id); if (e && e.textContent !== v) e.textContent = v; };
+let holding = false, holdT = 0;
+$('list').addEventListener('pointerdown', () => { holding = true; clearTimeout(holdT); });
+addEventListener('pointerup', () => { clearTimeout(holdT); holdT = setTimeout(() => { holding = false; }, 120); });
+addEventListener('pointercancel', () => { holding = false; });
+function render(force){
+  if (force || (dirty && !holding)) buildList();
+  const R = rates(), M = R.M;
+  txt('vData', fmt(S.data)); txt('vCred', fmt(S.cred)); txt('vEn', fmt(S.energy));
+  txt('vDps', fmt(R.dps) + '/s'); txt('vCps', fmt(R.cps) + '/s'); txt('vEps', fmt(R.eps) + '/s'); txt('vTap', '+' + fmt(R.tap));
+  $('resEn').style.visibility = S.era >= 1 || S.energy > 0 ? 'visible' : 'hidden';
+  const g = S.won ? 1 : (S.era + eraModels(S.era).filter(m => S.models[m.id]).length / (eraModels(S.era).length + 1)) / 5;
+  txt('gOff', 'Offline ' + Math.round(offRate() * 100) + '% · até ' + hm(offCap()));
+  txt('gTxt', S.won ? 'Simulação perfeita criada · modo infinito' : 'Era ' + (S.era + 1) + ' de 5 · ' + ERAS[S.era].n + ' · ' + Math.floor(g * 100) + '%');
+  $('gBar').style.width = g * 100 + '%';
+  if (tab === 'infra') INFRA.forEach(it => {
+    if (!$('data-bi-' + it.id)) return;
+    const own = S.infra[it.id] || 0, k = howMany(S.data, it.c * M.icost, 1.15, own), c = infraCost(it, k, M);
+    const each = it.t === 'd' ? it.p * M.dataAll : it.p * M.energy * 2 ** S.era * (S.won ? 3 : 1), u = it.t === 'd' ? ' dados/s' : ' energia/s';
+    txt('io-' + it.id, own ? '×' + own : '');
+    txt('ip-' + it.id, '+' + fmt(each) + u + ' cada' + (own ? ' · total ' + fmt(each * own) + '/s' : ''));
+    setBtn($('data-bi-' + it.id), S.data >= c, `Comprar ×${k}<small>${fmt(c)} dados</small>`);
+  });
+  if (tab === 'models') {
+    MODELS.forEach(m => {
+      const lvl = S.models[m.id]; if (!lvl || !$('data-up-' + m.id)) return;
+      const k = howMany(S.cred, m.up * M.mcost * TIERS[tierOf(m)].k, 1.16, lvl - 1), c = upCost(m, k, M), mc = mileCount(lvl);
+      const nx = MILES[mc], prev = MILES[mc - 1] || 0;
+      txt('mv-' + m.id, 'v' + (mc + 1) + ' · nível ' + lvl);
+      txt('ml-' + m.id, 'Precisão ' + (99.9 - 49.9 * 0.94 ** lvl).toFixed(1).replace('.', ',') + '%' + (nx ? ' · v' + (mc + 2) + ' no nível ' + nx : ' · versão máxima'));
+      txt('mo-' + m.id, '+' + fmt(modelOut(m, lvl) * (m.sim ? M.simAll : M.credAll)) + (m.sim ? ' simulações/s' : ' créditos/s'));
+      const b = $('mb-' + m.id); if (b) b.style.width = (nx ? (lvl - prev) / (nx - prev) * 100 : 100) + '%';
+      setBtn($('data-up-' + m.id), S.cred >= c, `Melhorar ×${k}<small>${fmt(c)} cr</small>`);
+      const tb = $('data-ti-' + m.id), T = TIERS[tierOf(m) + 1];
+      if (tb && T) { const tc = tierCost(m, M); setBtn(tb, tierOk(m) && S.cred >= tc, tierOk(m) ? `Evoluir para porte ${T.n}: produção ×${T.m / TIERS[tierOf(m)].m | 0}, melhorias ${T.k / TIERS[tierOf(m)].k | 0}× mais caras · ${fmt(tc)} cr` : `Porte ${T.n} libera no nível ${T.lv}`); }
+    });
+    const nm = MODELS.find(m => !S.models[m.id] && m.era <= S.era);
+    if (nm && $('data-tr-' + nm.id)) { $('mt-bar').style.width = Math.min(100, S.data / nm.u * 100) + '%';
+      setBtn($('data-tr-' + nm.id), S.data >= nm.u, `Treinar<small>${fmt(nm.u)} dados</small>`); }
+    if (!S.won) {
+      const p = projCost(S.era, M), ready = eraReady();
+      txt('pc-c', fmt(S.cred) + ' / ' + fmt(p.c) + ' créditos'); txt('pc-e', fmt(S.energy) + ' / ' + fmt(p.e) + ' energia'); txt('pc-s', fmt(S.sims) + ' / ' + fmt(p.s) + ' simulações');
+      [['pc-c', S.cred >= p.c], ['pc-e', S.energy >= p.e], ['pc-s', S.sims >= p.s]].forEach(([id, ok]) => { const e = $(id); if (e) e.className = ok ? 'ok' : ''; });
+      const b = $('eraBtn'); if (b) b.disabled = !(ready && S.cred >= p.c && S.energy >= p.e && S.sims >= p.s);
+    }
+  }
+  if (tab === 'research') {
+    RESEARCH.forEach(r => { if ($('data-res-' + r.id)) setBtn($('data-res-' + r.id), S.cred >= resCost(r, M), 'Pesquisar'); });
+    AUTOS.forEach(a => setBtn($('data-au-' + a.id), S.cred >= a.c, 'Ativar'));
+    const oc = offCost(); setBtn($('data-off-x'), S.cred >= oc, `Melhorar<small>${fmt(oc)} cr</small>`);
+  }
+  if (tab === 'daily') {
+    S.daily.list.forEach((q, i) => { const pr = mProg(q), fm = q.id === 'play' ? v => Math.floor(v / 60) + ' min' : fmt;
+      txt('mq-' + i, fm(pr) + ' / ' + fm(q.g)); const b = $('mqb-' + i); if (b) b.style.width = pr / q.g * 100 + '%';
+      setBtn($('data-mis-' + i), pr >= q.g, pr >= q.g ? 'Resgatar' : 'Em andamento'); });
+    txt('dLeft', hm(dailyLeft())); txt('dBoost', boostOn() ? hm((S.boost - Date.now()) / 1000) : 'nenhum');
+  }
+  if (tab === 'sim') {
+    const p = pending();
+    txt('sPts', String(S.pts)); txt('sSims', fmt(S.sims) + ' (+' + fmt(R.sps) + '/s)'); txt('sPend', String(p));
+    const b = $('sBtn'); if (b) { const left = runLeft(); b.disabled = p < 1 || left > 0; b.textContent = S.era < 4 ? 'Chegue à era 5 para reiniciar' : left > 0 ? 'A simulação precisa rodar mais ' + Math.ceil(left / 60000) + ' min' : p < 1 ? 'Gere 10 K simulações para ganhar 1 ponto' : 'Reiniciar simulação (+' + p + ')'; }
+    { const b = $('nd-rz'); if (b && S.tree.om) b.disabled = S.pts < rzCost(); }
+    TREE.forEach(t => { const b = $('nd-' + t.id); if (b && !b.classList.contains('own') && !b.classList.contains('blocked')) b.disabled = S.pts < t.c; });
+  }
+  const nm = MODELS.find(m => !S.models[m.id] && m.era <= S.era), pc = projCost();
+  $('dotModels').hidden = !((nm && S.data >= nm.u) || (!S.won && eraReady() && S.cred >= pc.c && S.energy >= pc.e && S.sims >= pc.s));
+  $('dotRes').hidden = !RESEARCH.some(r => !S.res[r.id] && S.models[r.req] && S.cred >= resCost(r, M));
+  { while (S.tut < TUT.length && TUT[S.tut].done()) S.tut++;
+    const T = TUT[S.tut], c = $('coach'); c.hidden = !T;
+    if (T) { txt('coachT', T.t); txt('coachN', 'Dica ' + (S.tut + 1) + ' de ' + TUT.length); }
+    document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('pulse', !!T && T.tab === b.dataset.tab && tab !== T.tab)); }
+  $('dotDaily').hidden = !S.daily.list.some((q, i) => !S.daily.cl[i] && mProg(q) >= q.g);
+  { const b = $('boost'); b.hidden = !boostOn(); if (boostOn()) txt('boostT', 'Impulso ×' + String(boostX()).replace('.', ',') + ' · ' + hm((S.boost - Date.now()) / 1000)); }
+  $('dotSim').hidden = !(S.pts > 0 && (TREE.some(t => !S.tree[t.id] && S.pts >= t.c) || (S.tree.om && S.pts >= rzCost())));
+  if (ev) {
+    $('evBar').style.width = Math.max(0, (ev.end - Date.now()) / (ev.e.dur * 1000) * 100) + '%';
+    if (ev.e.btn === 'Hotfix') { const c = fixCost(); setBtn($('evBtn'), S.cred >= c, 'Hotfix ' + fmt(c) + ' cr'); }
+    else if (ev.e.btn) setBtn($('evBtn'), true, ev.e.btn);
+  }
+}
+
+$('tabs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  tab = b.dataset.tab; document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
+  $('panel').scrollTop = 0; dirty = true; render();
+  if (tab === 'research') guide('research'); else if (tab === 'daily') guide('daily'); else if (tab === 'sim') guide('simtab');
+});
+$('buyBox').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.buy = b.dataset.buy; document.querySelectorAll('.buy button').forEach(x => x.classList.toggle('on', x === b)); render();
+});
+$('list').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || b.disabled) return;
+  const d = b.dataset;
+  if (d.bi) buyInfra(d.bi); else if (d.up) upModel(d.up); else if (d.ti) upTier(d.ti); else if (d.tr) trainModel(d.tr);
+  else if (d.res) doResearch(d.res); else if (d.off) buyOff(); else if (d.node) buyNode(d.node); else if (d.au) buyAuto(d.au); else if (d.mis) claimMission(+d.mis); else if (d.set) { S[d.set] = !S[d.set]; dirty = true; syncSnd(); } else if (d.tog) { S.autoOn[d.tog] = !S.autoOn[d.tog]; dirty = true; } else if (d.rz) buyRz();
+  render();
+});
+$('goal').addEventListener('click', () => $('tabs').querySelector('[data-tab=models]').click());
+document.querySelectorAll('.buy button').forEach(x => x.classList.toggle('on', x.dataset.buy === S.buy));
+
+/* ===================== REDE NEURAL 3D (canvas) =====================
+   Cada era tem uma figura feita só de neurônios fixos. Sinapses viajam entre vizinhos;
+   com o progresso da era, cada disparo vai para mais vizinhos, mais rápido, e a figura acende. */
+const net = (() => {
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const GA = Math.PI * (3 - Math.sqrt(5));
+function shell(n, f){ // pontos uniformes numa esfera unitária, transformados por f; f pode devolver null para descartar
+  const out = [];
+  for (let i = 0; i < n; i++) { const y = 1 - (i + .5) / n * 2, r = Math.sqrt(1 - y*y), a = i * GA;
+    const p = f(Math.cos(a) * r, y, Math.sin(a) * r); if (p) out.push(p); }
+  return out;
+}
+const ring = (n, f) => Array.from({length:n}, (_, i) => f(i / n * Math.PI * 2));
+const FIG = {
+  robot(){ // cabeça de humanoide moderno: capacete, máscara, visor com lentes, módulos laterais, pescoço e ombros
+    const P = [];
+    P.push(...shell(520, (x, y, z) => { const p = [x*.56, y*.66 - .12, z*.6]; return (p[2] > .3 && p[1] > -.36 && p[1] < .42 && Math.abs(p[0]) < .42) ? null : p; }));
+    P.push(...shell(520, (x, y, z) => z > .45 ? [x*.42, y*.52 + .04, z*.56 + .08] : null));          // máscara facial
+    for (let i = 0; i < 60; i++) { const x = -.36 + .72 * (i % 30) / 29, y = -.1 + (i >= 30 ? .07 : 0);   // visor
+      const zf = .56 * Math.sqrt(Math.max(0, 1 - (x/.42)**2 - ((y-.04)/.52)**2)) + .1; P.push([x, y, zf]); }
+    [-.17, .17].forEach(cx => { P.push(...ring(14, a => [cx + .05*Math.cos(a), -.065 + .05*Math.sin(a), .6])); P.push([cx, -.065, .62]); });
+    [-1, 1].forEach(s => { P.push(...ring(18, a => [s*.6, -.05 + .14*Math.sin(a), .14*Math.cos(a)])); P.push(...ring(9, a => [s*.63, -.05 + .07*Math.sin(a), .07*Math.cos(a)])); });
+    for (let i = 0; i < 9; i++) P.push([-.08 + .02*i, .3, .55]);                                         // boca
+    for (let k = 0; k < 6; k++) P.push(...ring(16, a => [.18*Math.cos(a), .56 + k*.06, .18*Math.sin(a) - .04]));  // pescoço
+    P.push(...shell(420, (x, y, z) => y < -.05 ? [x*.95, 1.02 + y*.3, z*.42 - .04] : null));          // ombros
+    P.forEach(p => p[1] -= .12);
+    return {pts:P, scale:.4, tilt:.12};
+  },
+  brain(){ // dois hemisférios com giros, cerebelo e tronco cerebral
+    const P = [];
+    [-1, 1].forEach(s => P.push(...shell(520, (x, y, z) => {
+      const th = Math.acos(y), ph = Math.atan2(z, x), r = 1 + .07 * Math.sin(9*th + 3*ph) * Math.sin(7*ph + 2*th);
+      let px = x*.42*r, py = y*.5*r - .05, pz = z*.82*r;
+      if (s*px < 0) px *= .45; px += s*.21; if (py > .25) py = .25 + (py - .25) * .5;
+      return [px, py, pz];
+    })));
+    P.push(...shell(220, (x, y, z) => { const r = 1 + .08 * Math.sin(y * 22); return [x*.4*r, .38 + y*.17*r, -.5 + z*.24*r]; }));
+    for (let k = 0; k < 7; k++) P.push(...ring(10, a => [.1*Math.cos(a), .32 + k*.07, -.22 + .1*Math.sin(a)]));
+    return {pts:P, scale:.46, tilt:.25};
+  },
+  planet(){ // Terra com continentes (mais densos) e satélites em órbita
+    const land = (x, y, z) => Math.sin(3*x + 1) * Math.cos(2.5*y) + Math.sin(4*z + 2*x) * .8 + Math.cos(5*y + z) * .5;
+    const P = shell(1500, (x, y, z) => (land(x, y, z) > .35 || rnd() < .22) ? [x*.55, y*.55, z*.55] : null);
+    [[.85, .4, 46], [1.0, -.6, 40]].forEach(([R, t, n]) => P.push(...ring(n, a => { const x = R*Math.cos(a), z = R*Math.sin(a); return [x, z*Math.sin(t), z*Math.cos(t)]; })));
+    return {pts:P, scale:.46, tilt:.3};
+  },
+  dyson(){ // núcleo estelar e casca de painéis com aberturas
+    const P = shell(240, (x, y, z) => [x*.22, y*.22, z*.22]);
+    P.push(...shell(1100, (x, y, z) => { const th = Math.acos(y), ph = Math.atan2(z, x);
+      return (Math.sin(6*th) * Math.sin(6*ph) > -.25) ? [x*.78, y*.78, z*.78] : null; }));
+    [[1.0, .5], [1.12, -.4]].forEach(([R, t]) => P.push(...ring(54, a => { const x = R*Math.cos(a), z = R*Math.sin(a); return [x, z*Math.sin(t), z*Math.cos(t)]; })));
+    return {pts:P, scale:.4, tilt:.2, sun:true};
+  },
+  galaxy(){ // espiral de 3 braços com disco espesso e bojo central
+    const P = shell(170, (x, y, z) => [x*.14, y*.08, z*.14]);
+    for (let arm = 0; arm < 3; arm++) for (let k = 0; k < 230; k++) {
+      const t = k / 230, a = arm/3*Math.PI*2 + t*Math.PI*2.8, r = .12 + t*.88, j = .025 + t*.035;
+      P.push([r*Math.cos(a) + (rnd()-.5)*j*2, (rnd()-.5)*.06*(1 - t*.6), r*Math.sin(a) + (rnd()-.5)*j*2]);
+    }
+    return {pts:P, scale:.44, tilt:1.15};
+  },
+};
+  const ERA_FIG = [['robot','#5df2c6'], ['brain','#7fd8ff'], ['planet','#b9a6ff'], ['dyson','#ffd166'], ['galaxy','#ff7d5c']];
+  const cv = $('net'), ctx = cv.getContext('2d'), stage = $('stage');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W = 0, H = 0, cur = -1, F = null, P = [], syn = [], acc = 0, burst = 0;
+  const cache = {};
+  function build(e){
+    if (cache[e]) return cache[e];
+    seed = 11 + e * 97;
+    const [name, hue] = ERA_FIG[e], g = FIG[name](), pts = g.pts, N = pts.length;
+    const nb = pts.map((a, i) => { const d = [];
+      for (let j = 0; j < N; j++) if (j !== i) { const b = pts[j], q = (a[0]-b[0])**2 + (a[1]-b[1])**2 + (a[2]-b[2])**2;
+        if (d.length < 7 || q < d[6][0]) { d.push([q, j]); d.sort((x, y) => x[0] - y[0]); if (d.length > 7) d.pop(); } }
+      return d.map(x => x[1]); });
+    const rank = new Array(N).fill(-1); let q = [Math.floor(rnd()*N), Math.floor(rnd()*N)], r = 0;
+    q.forEach(n => rank[n] = r++ / N);
+    while (r < N) {
+      if (!q.length) { const n = rank.indexOf(-1); rank[n] = r++ / N; q.push(n); continue; }
+      const n = q.splice(Math.floor(rnd() * Math.min(q.length, 8)), 1)[0];
+      nb[n].forEach(m => { if (rank[m] < 0) { rank[m] = r++ / N; q.push(m); } });
+    }
+    return cache[e] = {g, pts, nb, rank, hue, glow: new Float32Array(N), seedIdx: rank.indexOf(0)};
+  }
+  // progresso da figura = modelos treinados na era (75%) + créditos juntados para o projeto (25%)
+  function progress(){
+    if (S.won) return 1;
+    const ms = eraModels(S.era), t = ms.filter(m => S.models[m.id]).length / ms.length, pc = projCost();
+    return Math.min(1, 0.04 + t * 0.71 + Math.min(1, S.cred / pc.c) * 0.25);
+  }
+  function resize(){ const r = stage.getBoundingClientRect(), d = devicePixelRatio || 1;
+    W = r.width; H = r.height; cv.width = W * d; cv.height = H * d; ctx.setTransform(d, 0, 0, d, 0, 0); }
+  const ro = new ResizeObserver(resize); ro.observe(stage);
+  function fire(src, fan, dur){
+    F.glow[src] = 1;
+    const ns = F.nb[src].slice().sort(() => Math.random() - .5).slice(0, fan);
+    ns.forEach(t => syn.push({a: src, b: t, t: 0, d: dur * (.8 + Math.random() * .4)}));
+  }
+  function step(dt, p){
+    // a velocidade cresce com o progresso da era e um pouco com a produção de dados
+    const q = Math.min(1, p * .85 + Math.min(.15, Math.log10(1 + rates().dps) / 120) + burst * .3);
+    const rate = 1.5 + q * q * 220, fan = 1 + Math.floor(q * q * 7), dur = .9 - .75 * q, N = F.pts.length;
+    acc += dt * rate;
+    while (acc >= 1 && syn.length < 600) {
+      acc -= 1;
+      let src = Math.floor(Math.random() * N), tries = 0;
+      while (F.rank[src] > p + .01 && tries++ < 30) src = Math.floor(Math.random() * N);
+      if (F.rank[src] > p + .01) src = F.seedIdx;
+      fire(src, fan, dur);
+    }
+    if (acc > 5) acc = 0;
+    syn = syn.filter(s => { s.t += dt / s.d; if (s.t >= 1) { F.glow[s.b] = 1; return false; } return true; });
+    for (let i = 0; i < N; i++) F.glow[i] = Math.max(0, F.glow[i] - dt * 3);
+    burst = Math.max(0, burst - dt);
+  }
+  function draw(time, p){
+    ctx.clearRect(0, 0, W, H);
+    const g = F.g, hue = F.hue, S2 = Math.min(W, H * 1.05), rot = still ? .5 : time * .0003;
+    const c = Math.cos(rot), s = Math.sin(rot), ct = Math.cos(g.tilt), st = Math.sin(g.tilt);
+    P = F.pts.map(([x, y, z]) => { const x1 = x*c + z*s, z1 = -x*s + z*c, y2 = y*ct - z1*st, z2 = y*st + z1*ct, f = 3 / (3 - z2);
+      return [W/2 + x1*f*S2*g.scale, H/2 + y2*f*S2*g.scale, z2]; });
+    if (g.sun && p > .6) { const a = Math.min(1, (p - .6) / .4), r = S2 * .12 * a;
+      const grd = ctx.createRadialGradient(W/2, H/2, 0, W/2, H/2, r * 2.4); grd.addColorStop(0, '#fff6d0'); grd.addColorStop(.35, '#ffd166aa'); grd.addColorStop(1, '#ffd16600');
+      ctx.fillStyle = grd; ctx.beginPath(); ctx.arc(W/2, H/2, r * 2.4, 0, 7); ctx.fill(); }
+    const order = P.map((_, i) => i).sort((a, b) => P[a][2] - P[b][2]);
+    for (const i of order) { const [x, y, z] = P[i], dep = (z + 1.1) / 2.2, on = F.rank[i] <= p, gl = F.glow[i];
+      ctx.globalAlpha = on ? .35 + .6 * dep : .07 + .08 * dep;
+      ctx.fillStyle = gl > .15 ? '#ffffff' : hue;
+      ctx.beginPath(); ctx.arc(x, y, (on ? 1.2 + 1.3 * dep : .9 + dep) + gl * 1.7, 0, 7); ctx.fill(); }
+    ctx.fillStyle = '#ffffff';
+    for (const sy of syn) { const A = P[sy.a], B = P[sy.b];
+      for (let k = 0; k < 3; k++) { const t = Math.max(0, sy.t - k * .12);
+        ctx.globalAlpha = (1 - k * .32) * .95; ctx.beginPath(); ctx.arc(A[0] + (B[0]-A[0])*t, A[1] + (B[1]-A[1])*t, 1.8 - k * .45, 0, 7); ctx.fill(); } }
+    ctx.globalAlpha = 1;
+  }
+  let last = performance.now();
+  function frame(now){
+    const dt = Math.min(0.05, (now - last) / 1000); last = now;
+    const e = Math.min(4, S.era);
+    if (e !== cur) { cur = e; F = build(e); syn = []; }
+    const p = progress();
+    if (!document.hidden && W > 0) { step(still ? dt * .3 : dt, p); draw(now, p); }
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+  return {
+    tap(x, y){ // rajada de sinapses a partir dos neurônios acesos mais próximos do toque
+      if (!F || !P.length) return; burst = Math.min(1, burst + .15);
+      const near = P.map((q, i) => [(q[0]-x)**2 + (q[1]-y)**2, i]).filter(a => F.rank[a[1]] <= progress() + .01).sort((a, b) => a[0] - b[0]).slice(0, 3);
+      near.forEach(([, i]) => fire(i, 6, .35));
+    },
+    bump(n){ burst = Math.min(1, burst + n / 40); }
+  };
+})();
+
+$('stage').addEventListener('pointerdown', e => {
+  const r = $('stage').getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+  const g = rates().tap; addData(g); S.taps++; S.cnt.tap++; net.tap(x, y);
+  const f = document.createElement('div'); f.className = 'float'; f.textContent = '+' + fmt(g);
+  f.style.left = x + 'px'; f.style.top = (y - 20) + 'px'; $('stage').appendChild(f); setTimeout(() => f.remove(), 900);
+  if (S.taps > 5) $('hint').style.opacity = 0;
+  SFX.play('tap', .3, .9 + Math.random() * .25); buzz(8);
+});
+
+/* ===================== LOOP ===================== */
+function offline(){
+  const away = (Date.now() - S.last) / 1000; if (away < 30 || !S.last) return;
+  const rate = offRate(), sec = Math.min(away, offCap());
+  const d0 = S.data, c0 = S.cred, e0 = S.energy; tick(sec, rate);
+  if (S.data - d0 + S.cred - c0 > 0)
+    modal('Enquanto você estava fora', `Suas IAs trabalharam por ${hm(sec)} (${Math.round(rate * 100)}% da produção).\n+${fmt(S.data - d0)} dados\n+${fmt(S.cred - c0)} créditos` + (S.energy > e0 ? `\n+${fmt(S.energy - e0)} energia` : '') +
+      (away > offCap() ? `\n\nLimite atingido: você ficou fora ${hm(away)}, mas a memória guarda só ${hm(offCap())}. Melhore a Memória offline na aba Pesquisa.` : ''), 'Coletar');
+}
+offline();
+if (S.taps > 5) $('hint').style.opacity = 0;
+let lastT = Date.now(), uiT = 0;
+setInterval(() => {
+  const now = Date.now(), dt = (now - lastT) / 1000; lastT = now;
+  if (dt > 60) { S.last = now - dt * 1000; offline(); } else { tick(dt, 1); if (!document.hidden) S.cnt.play += dt; }
+  if (ev && now > ev.end) endEvent();
+  if (!ev && now > nextEv && nModels() >= 1) startEvent();
+  if (now - (setInterval.a || 0) > 1000) { setInterval.a = now; runAutos(); checkAch(); dailyCheck(); guideCheck(); }
+  if (now - uiT > 200) { uiT = now; render(); }
+}, 100);
+setInterval(save, 5000);
+document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+addEventListener('pagehide', save);
+function syncSnd(){ const b = $('sndBtn'); b.classList.toggle('off', !S.snd); b.setAttribute('aria-label', S.snd ? 'Desligar sons' : 'Ligar sons'); b.setAttribute('aria-pressed', String(!S.snd)); }
+$('sndBtn').addEventListener('pointerdown', e => e.stopPropagation());
+$('sndBtn').addEventListener('click', e => { e.stopPropagation(); S.snd = !S.snd; syncSnd(); if (tab === 'sim') dirty = true; });
+syncSnd();
+setTimeout(() => { guideCheck(); say('hello'); }, 900);
+setInterval(() => { if (Date.now() > nextQuip && !document.hidden && nModels() >= 1) { nextQuip = Date.now() + 240000 + Math.random() * 180000; say(null, QUIPS[Math.floor(Math.random() * QUIPS.length)]); } }, 5000);
+$('coachSkip').onclick = () => { S.tut = 99; render(); };
+dailyCheck();
+render(true);
+}
