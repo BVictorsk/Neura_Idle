@@ -224,3 +224,7 @@ button:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 .upd[hidden]{display:none}
 .upd span{flex:1}
 .upd button{min-height:44px;padding:0 16px;border-radius:12px;border:0;background:var(--gold);color:#2a2105;font-weight:600}
+
+.era .dom{display:flex;gap:6px;margin:8px 0 4px}
+.era .dom span{flex:1;height:26px;border-radius:8px;border:1px solid var(--line);display:grid;place-items:center;font:700 12px 'Chakra Petch',sans-serif;color:var(--mut)}
+.era .dom span.on{background:#3a321880;border-color:var(--gold);color:var(--gold)}

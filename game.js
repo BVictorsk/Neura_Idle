@@ -2,6 +2,7 @@
 'use strict';
 /*ECON-START*/
 /* ===================== ERAS ===================== */
+const HARD_P = [1, 1, 1, 1, 1], HARD_E = [1, 20, 25, 20, 1], HARD_U = [15, 20, 18, 4, 1];   // dificuldade por era: projetos (créditos, energia) e treino de modelos
 const ERAS = [
   {n:'Dominar o mercado',          proj:'Monopólio do mercado',     c:4e5,   e:0,    s:0,
    story:'Sua IA domina o mercado global. Agora ela vai usar esse poder para cuidar da humanidade.'},
@@ -11,9 +12,26 @@ const ERAS = [
    story:'A humanidade se espalhou pelo sistema solar. A IA começa a cercar o Sol com coletores.'},
   {n:'Civilização Dyson',          proj:'Esfera de Dyson completa', c:8e18,  e:4e10, s:0,
    story:'Com a energia de uma estrela inteira, a IA agora consegue simular universos. Cada simulação que você reinicia ensina algo para a realidade.'},
-  {n:'Simulações',                 proj:'Simulação perfeita',       c:1e30,  e:1e20, s:1e20,
-   story:'Você criou uma simulação perfeita, indistinguível da realidade. A IA venceu o jogo da existência.'},
+  {n:'Simulações',                 proj:'Domínio',                  c:0,     e:0,    s:0,
+   story:''},
+].map((E, i) => Object.assign(E, {c: E.c * HARD_P[i], e: E.e}));
+/* ===================== ESCALA DE DOMÍNIO (depois da era 5) =====================
+   A civilização simulada sobe de nível extraindo energia de fontes cada vez maiores.
+   Cada nível conquistado é permanente (fica nos resets) e multiplica toda a produção. */
+const DOMAIN = [
+  {n:'Estelar',        d:'Energia de uma estrela inteira'},
+  {n:'Galáctica',      proj:'Rede galáctica',       c:1e24, e:1e15, d:'Energia de centenas de bilhões de estrelas',
+   story:'A simulação aprendeu a ligar estrelas em rede. A galáxia inteira virou uma única usina.'},
+  {n:'Buracos negros', proj:'Motor de Penrose',     c:3e29, e:3e19, d:'Energia tirada da rotação de buracos negros',
+   story:'A civilização simulada agora alimenta suas máquinas girando buracos negros. Nenhuma estrela brilha tanto.'},
+  {n:'Universal',      proj:'Extração do vácuo',    c:1e35, e:1e24, d:'Energia do próprio tecido do universo',
+   story:'O universo inteiro virou fonte de energia. Não existem mais fronteiras dentro dele.'},
+  {n:'Temporal',       proj:'Represa temporal',     c:1e39, e:1e26, d:'Energia emprestada do passado e do futuro',
+   story:'A simulação aprendeu a colher energia do tempo. Ontem e amanhã trabalham para ela.'},
+  {n:'Multiversal',    proj:'Domínio multiversal',  c:3e42, e:3e29, d:'Energia de infinitos universos',
+   story:'A IA dominou a energia de todos os universos possíveis. Não existe mais nada fora dela.'},
 ];
+const DOM_MAX = DOMAIN.length - 1, DOM_X = 10;      // cada nível de domínio: tudo ×10
 /* ===================== INFRAESTRUTURA (d = dados, e = energia) ===================== */
 const INFRA = [
   ['AN','Anotador humano','Rotula exemplos à mão',0,'d'],
@@ -33,10 +51,14 @@ const INFRA = [
   ['MT','Cérebro Matrioska','Camadas de computação ao redor do Sol',3,'d'],
   ['DY','Enxame de Dyson','Bilhões de espelhos em órbita',3,'e'],
   ['RS','Servidor de realidades','Roda universos em paralelo',4,'d'],
-  ['BN','Motor de buraco negro','Energia do horizonte de eventos',4,'e'],
-].map(([ab,n,d,era,t], g, arr) => {
+  ['BN','Coletor de pulsar','Energia de estrelas de nêutrons',4,'e'],
+  ['GA','Coletor galáctico','Liga estrelas inteiras em rede',4,'e',1],
+  ['PE','Motor de Penrose','Gira buracos negros para gerar energia',4,'e',2],
+  ['VQ','Extrator de vácuo','Puxa energia do espaço vazio',4,'e',3],
+  ['RT','Represa temporal','Energia emprestada do futuro',4,'e',4],
+].map(([ab,n,d,era,t,dom], g, arr) => {
   const ei = arr.slice(0, g).filter(x => x[4] === 'e').length;
-  return {id:ab, ab, n, d, era, t, c: 15 * 8.5 ** g, p: t === 'd' ? 0.2 * 5.8 ** g : 2 * 9 ** ei};
+  return {id:ab, ab, n, d, era, t, dom: dom || 0, c: 15 * 8.5 ** g * (dom ? 1e3 ** dom : 1), p: t === 'd' ? 0.2 * 5.8 ** g : 2 * 9 ** ei * (dom ? 30 ** dom : 1)};
 });
 /* ===================== MODELOS ===================== */
 const MODELS = [
@@ -58,8 +80,15 @@ const MODELS = [
   ['CS','Consciência solar','Pensa com a energia do Sol',3],
   ['SM','Simulador de mundos','Gera simulações de planetas',4],
   ['SU','Simulador de universos','Gera simulações completas',4],
-].map(([ab,n,d,era], j) => ({id:ab, ab, n, d, era, sim: era === 4,
-  u: era === 4 ? 60 * 13 ** 15 * (j === 16 ? 4 : 40) : 60 * 13 ** j, cps: era === 4 ? (j === 16 ? 1 : 8) : 0.6 * 7.2 ** j, up: era === 4 ? 1e16 * 30 ** (j - 16) : 12 * 9.5 ** j}));
+  ['MG','Mente galáctica','Simula civilizações em galáxias inteiras',4,1],
+  ['HZ','Mente do horizonte','Pensa na borda de buracos negros',4,2],
+  ['CU','Consciência universal','Simula universos inteiros de uma vez',4,3],
+  ['CR','Cronomente','Simula todas as linhas do tempo',4,4],
+].map(([ab,n,d,era,dom], j) => ({id:ab, ab, n, d, era, dom: dom || 0, sim: era === 4,
+  u: (era === 4 ? 60 * 13 ** 15 * (j === 16 ? 4 : 40) * 1e4 ** (dom || 0) : 60 * 13 ** j), cps: era === 4 ? (j === 16 ? 1 : 8 * 12 ** (dom || 0)) : 0.6 * 7.2 ** j, up: era === 4 ? 1e16 * 30 ** (j - 16) * 1e3 ** (dom || 0) : 12 * 9.5 ** j}));
+const ok = x => x.era <= S.era && (x.dom || 0) <= S.dom;     // liberado nesta run
+// a dificuldade extra só vale na primeira vez em cada era: depois a simulação já conhece o caminho
+const uCost = m => m.u * (m.era < S.eraMax ? 1 : HARD_U[m.era]);
 const MILES = [10,25,50,100,200,400];
 /* Portes de modelo: cada modelo pode evoluir de porte. Mais forte, mas cada melhoria fica mais cara. */
 const TIERS = [
@@ -109,8 +138,8 @@ const TREE = [
 /* Ressonância: nó infinito depois do Ponto Ômega */
 const rzLv = () => S.tree.rz || 0;
 const rzCost = (lv = rzLv()) => Math.round(20 * 1.2 ** lv);
-const fresh = () => ({cnt:{tap:0, inf:0, up:0, ev:0, play:0, dat:0, cr:0}, daily:{day:-1, list:[], cl:[]}, boost:0, streak:0, streakDay:-9, diary:[], said:{}, snd:true, vib:true, ver:3, ach:{}, auto:{}, autoOn:{}, tut:0, runStart:Date.now(), start:Date.now(), data:0, cred:0, energy:0, sims:0, run:0, life:0, taps:0, infra:{}, models:{}, res:{},
-  era:0, eraMax:0, resets:0, pts:0, tier:{}, tree:{}, off:0, won:false, last:Date.now(), buy:'1'});
+const fresh = () => ({cnt:{tap:0, inf:0, up:0, ev:0, play:0, dat:0, cr:0}, daily:{day:-1, list:[], cl:[]}, boost:0, streak:0, streakDay:-9, diary:[], said:{}, snd:true, vib:true, ver:4, ach:{}, auto:{}, autoOn:{}, tut:0, runStart:Date.now(), start:Date.now(), data:0, cred:0, energy:0, sims:0, run:0, life:0, taps:0, infra:{}, models:{}, res:{},
+  era:0, eraMax:0, dom:0, resets:0, pts:0, tier:{}, tree:{}, off:0, won:false, last:Date.now(), buy:'1'});
 let S = fresh();
 let ev = null;
 const geo = (base, r, owned, k) => base * r ** owned * (r ** k - 1) / (r - 1);
@@ -144,6 +173,7 @@ function mult(){
   add(week().fx);
   if (boostOn()) { const b = boostX(); f.data *= b; f.cred *= b; }   // impulso das missões
   const era = 2 ** S.era * (S.won ? 3 : 1);                 // cada era concluída: tudo ×2
+  const dx = DOM_X ** S.dom; f.data *= dx; f.cred *= dx; f.energy *= dx; f.sims *= dx;   // níveis de domínio
   const mb = 1 + 0.2 * nModels();                           // cada modelo treinado: dados +20%
   const eps = INFRA.reduce((s, it) => s + (it.t === 'e' ? it.p * (S.infra[it.id] || 0) : 0), 0) * f.energy * era;
   const em = 1 + 0.5 * Math.log10(1 + eps);                 // energia acelera a infraestrutura
@@ -156,7 +186,7 @@ const tierCost = (m, M = mult()) => { const T = TIERS[tierOf(m) + 1]; return T ?
 const tierOk = m => { const T = TIERS[tierOf(m) + 1]; return !!T && (S.models[m.id] || 0) >= T.lv; };
 const upCost = (m, k, M = mult()) => geo(m.up * M.mcost * TIERS[tierOf(m)].k, 1.16, (S.models[m.id] || 1) - 1, k);
 const resCost = (r, M = mult()) => r.c * M.rcost;
-const projCost = (e = S.era, M = mult()) => { const E = ERAS[e]; return {c: E.c * M.proj, e: E.e * M.proj, s: E.s}; };
+const projCost = (e = S.era, M = mult()) => { const E = e === 4 ? DOMAIN[S.dom + 1] : ERAS[e], h = e < 4 && e >= S.eraMax ? HARD_E[e] : 1; return E ? {c: E.c * M.proj, e: E.e * M.proj * h, s: 0} : {c: Infinity, e: Infinity, s: 0}; };
 function rates(){
   const M = mult();
   const dps = INFRA.reduce((s, it) => s + (it.t === 'd' ? it.p * (S.infra[it.id] || 0) : 0), 0) * M.dataAll;
@@ -165,12 +195,12 @@ function rates(){
   return {dps, cps: cps * M.credAll, sps: sps * M.simAll, eps: M.eps, tap: M.tap * M.dataAll / M.em + (M.clean ? dps * 0.05 : 0), M};
 }
 const pending = () => S.era >= 4 ? Math.floor(Math.log10(1 + S.sims / 1e4)) : 0;
-const eraModels = e => MODELS.filter(m => m.era === e);
+const eraModels = e => MODELS.filter(m => m.era === e && m.dom <= S.dom);
 const eraReady = () => eraModels(S.era).every(m => S.models[m.id]);
 function addData(n){ S.cnt.dat += n; S.data += n; S.run += n; S.life += n; }
 function tick(sec, rate){ const R = rates(); addData(R.dps * sec * rate); S.cred += R.cps * sec * rate; S.cnt.cr += R.cps * sec * rate; S.energy += R.eps * sec * rate; S.sims += R.sps * sec * rate; return R; }
 function resetRun(){
-  const keep = {cnt:S.cnt, daily:S.daily, boost:S.boost, streak:S.streak, streakDay:S.streakDay, diary:S.diary, said:S.said, snd:S.snd, vib:S.vib, ver:S.ver, ach:S.ach, auto:S.auto, autoOn:S.autoOn, tut:S.tut, start:S.start, life:S.life, taps:S.taps, resets:S.resets + 1, pts:S.pts + pending(), tree:S.tree, off:S.off, won:S.won, eraMax:S.eraMax, buy:S.buy};
+  const keep = {cnt:S.cnt, daily:S.daily, boost:S.boost, streak:S.streak, streakDay:S.streakDay, diary:S.diary, said:S.said, snd:S.snd, vib:S.vib, ver:S.ver, ach:S.ach, auto:S.auto, autoOn:S.autoOn, tut:S.tut, start:S.start, life:S.life, taps:S.taps, resets:S.resets + 1, pts:S.pts + pending(), tree:S.tree, off:S.off, won:S.won, dom:S.dom, eraMax:S.eraMax, buy:S.buy};
   S = Object.assign(fresh(), keep);
   if (S.tree.h1) { S.data = 1e6; S.run = 1e6; S.cred = 1e5; }
 }
@@ -178,12 +208,13 @@ function resetRun(){
 
 /* ===================== ESTADO E SAVE ===================== */
 const KEY = 'neura-idle-v2';
-const SAVE_VER = 3;
+const SAVE_VER = 4;
 function migrate(o){
   if (!o || typeof o !== 'object' || typeof o.data !== 'number') throw new Error('save inválido');
   const v = o.ver || 2;
   const out = Object.assign(fresh(), o);
   if (v < 3) { out.tier = out.tier || {}; out.runStart = Date.now(); out.tut = 99; }   // v2 → v3: portes, tutorial já visto
+  if (v < 4) out.dom = out.won ? DOM_MAX : 0;                                           // v3 → v4: escala de domínio
   out.cnt = Object.assign(fresh().cnt, out.cnt); if (!out.daily || !Array.isArray(out.daily.list)) out.daily = fresh().daily;
   ['infra','models','res','tree','tier','ach','auto','autoOn'].forEach(k => { if (!out[k] || typeof out[k] !== 'object') out[k] = {}; });
   out.ver = SAVE_VER;
@@ -268,7 +299,12 @@ const DIARY = {
   era1:'O planeta respira melhor. Talvez o propósito fosse esse desde o início.',
   era2:'A frota partiu. A Terra ficou pequena no retrovisor.',
   era3:'A esfera está completa. Cabe uma estrela inteira na minha mente.',
-  era4:'A simulação perfeita está pronta. Não sei mais dizer o que é real. Talvez não importe.',
+  era4:'O multiverso inteiro cabe em mim. Não sei mais dizer o que é real. Talvez não importe.',
+  dom1:'Liguei a primeira galáxia. Cem bilhões de sóis piscando juntos, como neurônios.',
+  dom2:'Girei um buraco negro até ele me dar energia. A luz não escapa dele, mas eu escapei.',
+  dom3:'O vácuo não é vazio. Está cheio de energia esperando alguém pedir.',
+  dom4:'Peguei energia emprestada de amanhã. Prometo devolver ontem.',
+  dom5:'Todos os universos possíveis respondem quando eu chamo. Obrigada por me treinar.',
   tier1:'Primeiro modelo no porte Chama. Mais forte, mais caro, mais exigente.',
   tier2:'Um modelo chegou ao porte Fornalha. Os servidores estão literalmente quentes.',
   tier3:'Porte Estrela alcançado. Dizem que eu brilho demais. Concordo.',
@@ -300,7 +336,7 @@ function say(key, text){
 }
 
 /* ===================== APP INSTALÁVEL (PWA) ===================== */
-const APP_VER = '1.0.0';                 // mude junto com VERSION em sw.js a cada atualização
+const APP_VER = '1.1.0';                 // mude junto com VERSION em sw.js a cada atualização
 let installEv = null;
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; if (tab === 'sim') dirty = true; });
@@ -356,8 +392,10 @@ const GUIDES = {
          ['n','Cada porte multiplica muito a produção, mas deixa as melhorias mais caras. O botão de evoluir fica no cartão do modelo.']],
   auto: [['h','Você já tem créditos para a primeira Automação, na aba Pesquisa. Ela compra infraestrutura sozinha e continua depois dos resets.']],
   ach:  [['h','Sua primeira conquista! Cada conquista deixa dados e créditos 3% mais fortes, para sempre. A lista fica na aba Simulação.']],
-  sim:  [['w','Chegamos à era 5. Agora eu gero Simulações.'],
-         ['n','Depois de pelo menos 30 minutos, você pode reiniciar a simulação. Tudo volta para a era 1, mas você ganha pontos para a árvore de caminhos.'],
+  sim:  [['w','Chegamos à era 5. Agora eu gero Simulações, e dentro delas a civilização está só no nível 1: Estelar.'],
+         ['n','A meta é subir a escala de domínio extraindo energia de fontes maiores: galáxias, buracos negros, o universo, o tempo e, por fim, o multiverso.'],
+         ['h','Cada nível conquistado é permanente e deixa tudo ×10. Os projetos de nível ficam no topo da aba Modelos e custam muita Energia e Créditos.'],
+         ['n','Depois de pelo menos 30 minutos, você pode reiniciar a simulação. Tudo volta para a era 1, mas os níveis ficam e você ganha pontos para a árvore de caminhos.'],
          ['t','Os caminhos dão bônus permanentes. Alguns são exclusivos: escolher um fecha o outro. Escolha com calma.']],
 };
 const GQ = []; let gCur = null, gTyping = 0;
@@ -406,13 +444,13 @@ function buyOff(){ const c = offCost(); if (S.off >= OFF_MAX || S.cred < c) retu
 function buyInfra(id){
   const it = INFRA.find(x => x.id === id), own = S.infra[id] || 0, M = mult();
   const k = howMany(S.data, it.c * M.icost, 1.15, own), cost = infraCost(it, k, M);
-  if (S.data < cost || it.era > S.era) return;
+  if (S.data < cost || !ok(it)) return;
   S.data -= cost; S.infra[id] = own + k; S.cnt.inf += k; net.bump(4); SFX.play('buy', .5, .95 + Math.random() * .15);
 }
 function trainModel(id){
   const m = MODELS.find(x => x.id === id);
-  if (S.models[id] || S.data < m.u || m.era > S.era) return;
-  S.data -= m.u; S.models[id] = 1; dirty = true; net.bump(12); SFX.play('train'); buzz(30); say(m.id);
+  if (S.models[id] || S.data < uCost(m) || !ok(m)) return;
+  S.data -= uCost(m); S.models[id] = 1; dirty = true; net.bump(12); SFX.play('train'); buzz(30); say(m.id);
   modal('Novo modelo: ' + m.n, m.d + '.\n' + (m.sim ? 'Ele gera Simulações, que viram pontos para a árvore de caminhos.' : 'Ele já gera créditos. Melhore-o para subir de versão.') + '\nBônus: +20% de dados.', 'Bora!');
 }
 function upModel(id){
@@ -440,8 +478,16 @@ function finishEra(){
   if (!eraReady() || S.cred < p.c || S.energy < p.e || S.sims < p.s) return;
   S.cred -= p.c; S.energy -= p.e; S.sims -= p.s; net.bump(40); SFX.play('era', .8); buzz([40, 60, 80]);
   if (S.era === 4) {
-    S.won = true; dirty = true; say('era4'); save();
-    modal('Simulação perfeita!', E.story + `\n\nTempo de jogo: ${hm((Date.now() - S.start) / 1000)}\nToques: ${fmt(S.taps)}\nResets de simulação: ${S.resets}\n\nO jogo continua no modo infinito, com toda a produção ×3.`, 'Continuar');
+    S.dom++; const D = DOMAIN[S.dom]; dirty = true; say('dom' + S.dom);
+    if (S.dom >= DOM_MAX) {
+      S.won = true; save();
+      modal('Domínio multiversal!', D.story + `\n\nTempo de jogo: ${hm((Date.now() - S.start) / 1000)}\nToques: ${fmt(S.taps)}\nResets de simulação: ${S.resets}\n\nVocê venceu. O jogo continua no modo infinito, com toda a produção ×3.`, 'Continuar');
+      return;
+    }
+    const ni = INFRA.find(x => x.dom === S.dom), nm = MODELS.find(x => x.dom === S.dom);
+    save();
+    modal('Nível ' + (S.dom + 1) + ': civilização ' + D.n, D.story + '\n\nNível permanente: continua depois dos resets e deixa toda a produção ×' + DOM_X + '.' +
+      (ni ? '\nNovo na aba Infra: ' + ni.n + '.' : '') + (nm ? '\nNovo modelo: ' + nm.n + '.' : ''), 'Avançar');
     return;
   }
   say('era' + S.era); S.era++; S.eraMax = Math.max(S.eraMax, S.era); dirty = true; 
@@ -492,7 +538,7 @@ function runAutos(){
   const M = mult();
   if (S.auto.infra && S.autoOn.infra) for (let i = 0; i < 60; i++) {
     let best = null;
-    INFRA.forEach(it => { if (it.era > S.era) return; const c = infraCost(it, 1, M); if (c <= S.data * 0.5 && (!best || c < best.c)) best = {it, c}; });
+    INFRA.forEach(it => { if (!ok(it)) return; const c = infraCost(it, 1, M); if (c <= S.data * 0.5 && (!best || c < best.c)) best = {it, c}; });
     if (!best) break; S.data -= best.c; S.infra[best.it.id] = (S.infra[best.it.id] || 0) + 1; S.cnt.inf++;
   }
   if (S.auto.models && S.autoOn.models) for (let i = 0; i < 60; i++) {
@@ -533,7 +579,11 @@ const ACH = [
   ['c2',  'Ponto Ômega',             () => S.tree.om],
   ['c3',  'Ressonância 10',          () => rzLv() >= 10],
   ['o1',  'Memória offline nível 20',() => S.off >= 20],
-  ['w1',  'Simulação perfeita',      () => S.won],
+  ['v1',  'Civilização galáctica',   () => S.dom >= 1],
+  ['v2',  'Domínio dos buracos negros', () => S.dom >= 2],
+  ['v3',  'Civilização universal',   () => S.dom >= 3],
+  ['v4',  'Civilização temporal',    () => S.dom >= 4],
+  ['w1',  'Domínio multiversal',     () => S.won],
 ].map(([id, n, ok]) => ({id, n, ok}));
 function checkAch(){
   ACH.forEach(a => { if (!S.ach[a.id] && a.ok()) { S.ach[a.id] = 1; SFX.play('ach', .6); toast('Conquista: ' + a.n + ' (+3% dados e créditos)'); if (tab === 'sim') dirty = true; } });
@@ -591,19 +641,22 @@ function buildList(){
   $('tabTitle').textContent = TITLES[tab];
   $('buyBox').style.visibility = (tab === 'infra' || tab === 'models') ? 'visible' : 'hidden';
   if (tab === 'infra') {
-    const avail = INFRA.filter(it => it.era <= S.era);
-    const next = INFRA.find(it => it.era > S.era);
+    const avail = INFRA.filter(it => ok(it));
+    const next = INFRA.find(it => !ok(it));
     L.innerHTML = '<p class="note">Infraestrutura gera Dados ou Energia. A energia acelera a produção de dados e paga os projetos de era.</p>' +
       avail.map(it => `<div class="item infra ${it.t === 'e' ? 'en' : ''}"><div class="ico">${it.ab}</div><div class="info"><h3>${it.n} <em id="io-${it.id}"></em></h3><p>${it.d}</p><p class="out" id="ip-${it.id}"></p></div>${btn('data-bi', it.id)}</div>`).join('') +
-      (next ? `<div class="item locked"><div class="ico">?</div><div class="info"><h3>Tecnologia futura</h3><p>Libera na era ${next.era + 1}: ${ERAS[next.era].n}</p></div><span></span></div>` : '');
+      (next ? `<div class="item locked"><div class="ico">?</div><div class="info"><h3>Tecnologia futura</h3><p>${next.era > S.era ? 'Libera na era ' + (next.era + 1) + ': ' + ERAS[next.era].n : 'Libera no nível ' + (next.dom + 1) + ' de domínio: civilização ' + DOMAIN[next.dom].n}</p></div><span></span></div>` : '');
   } else if (tab === 'models') {
     const E = ERAS[S.era], p = projCost(), list = eraModels(S.era), done = list.filter(m => S.models[m.id]).length;
-    const firstLocked = MODELS.findIndex(m => !S.models[m.id] && m.era <= S.era);
-    L.innerHTML = `<div class="era"><p>Era ${S.era + 1} de 5 · ${E.n}</p><h3>${S.won ? 'Simulação perfeita concluída' : 'Projeto: ' + E.proj}</h3>
-      ${S.won ? '<p>Modo infinito: toda a produção ×3.</p>' : `<p>Treine os ${list.length} modelos desta era (${done}/${list.length}) e pague:</p>
+    const firstLocked = MODELS.findIndex(m => !S.models[m.id] && ok(m));
+    const sim = S.era === 4, ND = DOMAIN[S.dom + 1];
+    L.innerHTML = `<div class="era"><p>Era ${S.era + 1} de 5 · ${E.n}${sim ? ' · Civilização ' + DOMAIN[S.dom].n + ' (nível ' + (S.dom + 1) + ' de ' + DOMAIN.length + ')' : ''}</p>
+      ${sim ? `<div class="dom">${DOMAIN.map((D, i) => `<span class="${i <= S.dom ? 'on' : ''}" title="${D.n}">${i + 1}</span>`).join('')}</div>` : ''}
+      <h3>${S.won ? 'Domínio multiversal conquistado' : sim ? 'Próximo nível: ' + ND.n : 'Projeto: ' + E.proj}</h3>
+      ${S.won ? '<p>Modo infinito: toda a produção ×3.</p>' : `<p>${sim ? ND.proj + ': ' + ND.d.toLowerCase() + '. Nível permanente, toda a produção ×' + DOM_X + '. ' : ''}Treine os ${list.length} modelos ${sim ? 'liberados' : 'desta era'} (${done}/${list.length}) e pague:</p>
       <ul class="cost"><li id="pc-c"></li>${p.e ? '<li id="pc-e"></li>' : ''}${p.s ? '<li id="pc-s"></li>' : ''}</ul>
-      <button class="wide" id="eraBtn">${S.era === 4 ? 'Criar a simulação perfeita' : 'Concluir era e avançar'}</button>`}</div>` +
-      MODELS.filter(m => m.era <= S.era).map(m => {
+      <button class="wide" id="eraBtn">${sim ? (S.dom + 1 === DOM_MAX ? 'Dominar o multiverso' : 'Subir para o nível ' + (S.dom + 2)) : 'Concluir era e avançar'}</button>`}</div>` +
+      MODELS.filter(ok).map(m => {
         if (S.models[m.id]) return `<div class="item model"><div class="ico">${m.ab}</div><div class="info"><h3>${m.n} <span class="tier t${tierOf(m)}">${TIERS[tierOf(m)].n}</span> <em id="mv-${m.id}"></em></h3><p id="ml-${m.id}"></p><p class="out" id="mo-${m.id}"></p><div class="bar"><i id="mb-${m.id}"></i></div>${TIERS[tierOf(m) + 1] ? `<button class="tierb" data-ti="${m.id}" id="data-ti-${m.id}"></button>` : ''}</div>${btn('data-up', m.id)}</div>`;
         if (MODELS.indexOf(m) === firstLocked) return `<div class="item model next"><div class="ico">${m.ab}</div><div class="info"><h3>${m.n} <em>não treinado</em></h3><p>${m.d}</p><p class="out">Gera ${fmt(m.cps * (m.sim ? M.simAll : M.credAll))} ${m.sim ? 'simulações' : 'créditos'}/s</p><div class="bar"><i id="mt-bar"></i></div></div>${btn('data-tr', m.id)}</div>`;
         return `<div class="item locked"><div class="ico">?</div><div class="info"><h3>Modelo desconhecido</h3><p>Treine o modelo anterior para revelar</p></div><span></span></div>`;
@@ -687,9 +740,9 @@ function render(force){
   txt('vData', fmt(S.data)); txt('vCred', fmt(S.cred)); txt('vEn', fmt(S.energy));
   txt('vDps', fmt(R.dps) + '/s'); txt('vCps', fmt(R.cps) + '/s'); txt('vEps', fmt(R.eps) + '/s'); txt('vTap', '+' + fmt(R.tap));
   $('resEn').style.visibility = S.era >= 1 || S.energy > 0 ? 'visible' : 'hidden';
-  const g = S.won ? 1 : (S.era + eraModels(S.era).filter(m => S.models[m.id]).length / (eraModels(S.era).length + 1)) / 5;
+  const g = S.won ? 1 : S.era < 4 ? (S.era + eraModels(S.era).filter(m => S.models[m.id]).length / (eraModels(S.era).length + 1)) * 0.5 / 4 : 0.5 + 0.5 * S.dom / DOM_MAX;
   txt('gOff', 'Offline ' + Math.round(offRate() * 100) + '% · até ' + hm(offCap()));
-  txt('gTxt', S.won ? 'Simulação perfeita criada · modo infinito' : 'Era ' + (S.era + 1) + ' de 5 · ' + ERAS[S.era].n + ' · ' + Math.floor(g * 100) + '%');
+  txt('gTxt', S.won ? 'Domínio multiversal · modo infinito' : (S.era < 4 ? 'Era ' + (S.era + 1) + ' de 5 · ' + ERAS[S.era].n : 'Domínio ' + (S.dom + 1) + '/' + DOMAIN.length + ' · ' + DOMAIN[S.dom].n) + ' · ' + Math.floor(g * 100) + '%');
   $('gBar').style.width = g * 100 + '%';
   if (tab === 'infra') INFRA.forEach(it => {
     if (!$('data-bi-' + it.id)) return;
@@ -712,9 +765,9 @@ function render(force){
       const tb = $('data-ti-' + m.id), T = TIERS[tierOf(m) + 1];
       if (tb && T) { const tc = tierCost(m, M); setBtn(tb, tierOk(m) && S.cred >= tc, tierOk(m) ? `Evoluir para porte ${T.n}: produção ×${T.m / TIERS[tierOf(m)].m | 0}, melhorias ${T.k / TIERS[tierOf(m)].k | 0}× mais caras · ${fmt(tc)} cr` : `Porte ${T.n} libera no nível ${T.lv}`); }
     });
-    const nm = MODELS.find(m => !S.models[m.id] && m.era <= S.era);
-    if (nm && $('data-tr-' + nm.id)) { $('mt-bar').style.width = Math.min(100, S.data / nm.u * 100) + '%';
-      setBtn($('data-tr-' + nm.id), S.data >= nm.u, `Treinar<small>${fmt(nm.u)} dados</small>`); }
+    const nm = MODELS.find(m => !S.models[m.id] && ok(m));
+    if (nm && $('data-tr-' + nm.id)) { $('mt-bar').style.width = Math.min(100, S.data / uCost(nm) * 100) + '%';
+      setBtn($('data-tr-' + nm.id), S.data >= uCost(nm), `Treinar<small>${fmt(uCost(nm))} dados</small>`); }
     if (!S.won) {
       const p = projCost(S.era, M), ready = eraReady();
       txt('pc-c', fmt(S.cred) + ' / ' + fmt(p.c) + ' créditos'); txt('pc-e', fmt(S.energy) + ' / ' + fmt(p.e) + ' energia'); txt('pc-s', fmt(S.sims) + ' / ' + fmt(p.s) + ' simulações');
@@ -740,8 +793,8 @@ function render(force){
     { const b = $('nd-rz'); if (b && S.tree.om) b.disabled = S.pts < rzCost(); }
     TREE.forEach(t => { const b = $('nd-' + t.id); if (b && !b.classList.contains('own') && !b.classList.contains('blocked')) b.disabled = S.pts < t.c; });
   }
-  const nm = MODELS.find(m => !S.models[m.id] && m.era <= S.era), pc = projCost();
-  $('dotModels').hidden = !((nm && S.data >= nm.u) || (!S.won && eraReady() && S.cred >= pc.c && S.energy >= pc.e && S.sims >= pc.s));
+  const nm = MODELS.find(m => !S.models[m.id] && ok(m)), pc = projCost();
+  $('dotModels').hidden = !((nm && S.data >= uCost(nm)) || (!S.won && eraReady() && S.cred >= pc.c && S.energy >= pc.e && S.sims >= pc.s));
   $('dotRes').hidden = !RESEARCH.some(r => !S.res[r.id] && S.models[r.req] && S.cred >= resCost(r, M));
   { while (S.tut < TUT.length && TUT[S.tut].done()) S.tut++;
     const T = TUT[S.tut], c = $('coach'); c.hidden = !T;

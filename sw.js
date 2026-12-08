@@ -1,7 +1,7 @@
 /* Neura Idle: modo offline e atualizações.
    A cada atualização do jogo, mude VERSION (o mesmo número de APP_VER em game.js).
    O app instalado percebe a mudança, baixa os arquivos novos e mostra "Nova versão disponível". */
-const VERSION = '1.0.0';
+const VERSION = '1.1.0';
 const CACHE = 'neura-' + VERSION;
 const FILES = ['./', 'index.html', 'style.css', 'game.js', 'manifest.webmanifest',
   'fonts/fonts.css', 'fonts/chakra-500.woff2', 'fonts/chakra-700.woff2', 'fonts/inter.woff2',
