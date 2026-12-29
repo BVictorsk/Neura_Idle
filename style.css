@@ -252,3 +252,21 @@ button:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 .sing .m-act{flex-wrap:wrap}
 @media(max-width:350px){.turbo{right:10px;bottom:60px}}
 .goff{flex:none}.goal .gl>span:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.stage,.goal{max-width:100%}
+
+/* 1.4: expedições, experimento, poderes de domínio e ranking */
+.seg{display:flex;gap:4px;padding:4px;border-radius:12px;background:#0f1417;border:1px solid var(--line);margin-bottom:10px}
+.seg button{flex:1;min-width:0;min-height:44px;border:0;border-radius:9px;background:none;color:var(--mut);font-size:14px;font-weight:600}
+.seg button.on{background:var(--line);color:var(--ink)}
+.st{font:700 20px 'Chakra Petch',sans-serif;margin:2px 0}
+.trio{display:grid;gap:8px;margin-top:8px}.trio .act{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 14px}.trio .act small{margin:0}
+.cal{position:relative;height:28px;border-radius:9px;background:#0f1417;border:1px solid var(--line);margin:8px 0;overflow:hidden}
+.cal u{position:absolute;left:38%;width:24%;top:0;bottom:0;background:#ffd16655;border:solid var(--gold);border-width:0 2px}
+.cal i{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:var(--ink)}
+.relic{border-top:1px solid var(--line)}.relic summary{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-size:14px}
+.relic small{color:var(--gold)}.relic p{margin:0 0 10px}
+.cosmo h4{font:700 15px 'Chakra Petch',sans-serif;color:var(--gold);margin:14px 0 2px}
+.cosmo .m-act{justify-content:flex-start;flex-wrap:wrap;margin-top:8px}.cosmo .m-act button:disabled{background:var(--line);color:var(--mut)}
+.mini.on{border-color:var(--mint);color:var(--mint)}
+.sing input{width:100%;box-sizing:border-box;min-height:46px;margin:6px 0;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:#0f1417;color:var(--ink);font-size:16px}
+.rk td:nth-child(2){text-align:left;word-break:break-word}.rk td:first-child{width:36px;color:var(--mut)}
+.code{font:13px/1.4 ui-monospace,monospace;word-break:break-all;user-select:all;-webkit-user-select:all;color:var(--ink)!important}

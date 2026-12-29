@@ -8,6 +8,18 @@ Idiomas: português, inglês e espanhol. As traduções ficam em `lang.js`; a ch
 
 Publicado pelo GitHub Pages (Settings → Pages → Deploy from a branch → main / root).
 
+## Ranking e save na nuvem (opcional)
+
+1. Crie um projeto gratuito em https://supabase.com.
+2. No SQL Editor do projeto, cole o conteúdo de `servidor/neura.sql` e clique em Run.
+3. Em Settings > API Keys (ou no botão Connect), copie a URL do projeto e a chave "publishable".
+4. Preencha `config.js` com os dois valores e atualize a versão, como explicado abaixo.
+
+A chave "publishable" é pública. Nunca coloque a chave "secret" nem a "service_role" no jogo.
+Para tirar alguém do ranking, marque `hidden` como `true` na tabela `neura_players`.
+O servidor confere limites de pontuação, mas o jogo roda no aparelho da pessoa, então trapaça ainda é possível.
+Projetos gratuitos do Supabase são pausados depois de cerca de 7 dias com pouco uso.
+
 ## Atualizar a versão
 
 A cada atualização, mude `VERSION` em `sw.js` e `APP_VER` em `game.js` para o mesmo número.
