@@ -18,6 +18,7 @@ Publicado pelo GitHub Pages (Settings → Pages → Deploy from a branch → mai
 A chave "publishable" é pública. Nunca coloque a chave "secret" nem a "service_role" no jogo.
 Para tirar alguém do ranking, marque `hidden` como `true` na tabela `neura_players`.
 O servidor confere limites de pontuação, mas o jogo roda no aparelho da pessoa, então trapaça ainda é possível.
+O jogo funciona sem internet. A pontuação e o save sobem quando a conexão volta; uma semana terminada sem internet ainda conta se subir em até 2 dias.
 Projetos gratuitos do Supabase são pausados depois de cerca de 7 dias com pouco uso.
 
 ## Atualizar a versão

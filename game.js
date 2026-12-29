@@ -484,7 +484,7 @@ function say(key, text){
 }
 
 /* ===================== APP INSTALÁVEL (PWA) ===================== */
-const APP_VER = '1.4.0';                 // mude junto com VERSION em sw.js a cada atualização
+const APP_VER = '1.4.1';                 // mude junto com VERSION em sw.js a cada atualização
 let installEv = null;
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; if (tab === 'sim') dirty = true; });
@@ -1363,7 +1363,7 @@ const LEAGUES = ['Iniciante', 'Estelar', 'Galáctica', 'Buracos negros', 'Univer
 const wkScore = (w = S.wk) => Math.round(100 * Math.log10(1 + w.data) + 100 * w.pts);
 function weekRoll(){
   const n = weekNo(); if (S.wk.n === n) return;
-  if (S.wk.n >= 0 && S.wk.n < n && wkScore() > 0) { S.wkh.unshift({n: S.wk.n, s: wkScore(), lg: S.wk.lg}); if (S.wkh.length > 8) S.wkh.length = 8; if (NET.id) NET.prize = {w: S.wk.n, lg: S.wk.lg}; }
+  if (S.wk.n >= 0 && S.wk.n < n && wkScore() > 0) { S.wkh.unshift({n: S.wk.n, s: wkScore(), lg: S.wk.lg}); if (S.wkh.length > 8) S.wkh.length = 8; if (NET.id) { NET.prize = {w: S.wk.n, lg: S.wk.lg}; NET.late = {w: S.wk.n, lg: S.wk.lg, s: wkScore()}; } }   // late: a semana pode ter terminado sem internet
   S.wk = {n, data: 0, pts: 0, lg: S.eraMax < 4 ? 0 : S.dom + 1}; dirty = true; netSave();
 }
 const CFG = window.NEURA_SERVER || {}, NKEY = 'neura-net', online = () => !!(CFG.url && CFG.key);
@@ -1381,7 +1381,9 @@ async function rpc(fn, args){
 const NETERR = {nick_invalido: 'Use de 3 a 16 letras ou números no apelido.', nick_em_uso: 'Esse apelido já está em uso.', codigo_invalido: 'Código não encontrado.', muitas_contas: 'Muitas contas novas agora. Tente de novo mais tarde.'};
 const netErr = e => tr(NETERR[e && e.message] || 'Sem conexão com o servidor. Tente de novo mais tarde.');
 const auth = () => ({p_id: NET.id, p_secret: NET.secret});
-async function rankSend(){ await rpc('submit', {...auth(), p_week: S.wk.n, p_league: S.wk.lg, p_score: wkScore()}); }
+async function rankSend(){
+  if (NET.late) { const L = NET.late; await rpc('submit', {...auth(), p_week: L.w, p_league: L.lg, p_score: L.s}); delete NET.late; netSave(); }
+  await rpc('submit', {...auth(), p_week: S.wk.n, p_league: S.wk.lg, p_score: wkScore()}); }
 async function rankLoad(){
   if (!online() || netBusy) return; netBusy = true;
   try {
@@ -1407,6 +1409,7 @@ async function cloudGet(){
   const j = await rpc('save_get', auth()); if (!j || !j.data) { toast(tr('Ainda não há save na nuvem.')); return; }
   const n = migrate(JSON.parse(j.data)); S = n; NET.rev = j.rev; NET.at = Date.now(); netSave(); ev = null; $('event').hidden = true; offline(); save(); syncBuy(); syncSnd(); dirty = true; render(true); toast(tr('Save da nuvem carregado'));
 }
+addEventListener('online', () => { netAt = 0; });            // voltou a internet: envia pontuação e save logo
 function netTick(){
   if (!online() || !NET.id || document.hidden || netBusy) return; const now = Date.now();
   if (now - netAt < 600e3) return; netAt = now; netBusy = true;

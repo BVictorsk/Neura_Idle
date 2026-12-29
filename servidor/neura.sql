@@ -44,12 +44,13 @@ begin
 end $$;
 
 -- semana: igual à do jogo (dias desde 1970 no fuso do jogador, +3, dividido por 7); aceita os fusos de -14h a +14h
+-- e, por 2 dias depois do fim, a pontuação de quem terminou a semana sem internet
 create or replace function public.neura_submit(p_id uuid, p_secret text, p_week int, p_league int, p_score bigint) returns void
 language plpgsql security definer set search_path = '' as $$
 declare v_now numeric := extract(epoch from now()); v_hours numeric;
 begin
   perform public.neura_auth(p_id, p_secret);
-  if p_week is null or p_week < floor((floor((v_now - 50400) / 86400) + 3) / 7) or p_week > floor((floor((v_now + 50400) / 86400) + 3) / 7) then return; end if;
+  if p_week is null or p_week < floor((floor((v_now - 50400 - 2 * 86400) / 86400) + 3) / 7) or p_week > floor((floor((v_now + 50400) / 86400) + 3) / 7) then return; end if;
   if p_league is null or p_league not between 0 and 6 or p_score is null or p_score < 0 then return; end if;
   -- teto do possível: uma simulação a cada 30 min desde o começo da semana, com até 100 pontos cada, e os dados
   v_hours := greatest(0, (v_now - (p_week * 7 - 3) * 86400) / 3600 + 14);
