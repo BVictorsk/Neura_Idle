@@ -120,8 +120,8 @@ button:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 .omega .node{align-items:center;text-align:center}
 .dot{position:absolute;top:8px;left:calc(50% + 10px);width:8px;height:8px;border-radius:50%;background:var(--coral)}
 
-.toast{position:fixed;left:50%;top:calc(80px + var(--st));transform:translate(-50%,-20px);opacity:0;background:var(--card);border:1px solid var(--mint);color:var(--ink);padding:10px 16px;border-radius:12px;font-size:14px;pointer-events:none;transition:.3s;z-index:20;max-width:90vw;text-align:center}
-.toast.show{opacity:1;transform:translate(-50%,0)}
+.toast{position:fixed;left:0;right:0;margin:0 auto;top:calc(80px + var(--st));transform:translateY(-20px);opacity:0;background:var(--card);border:1px solid var(--mint);color:var(--ink);padding:10px 16px;border-radius:12px;font-size:14px;pointer-events:none;transition:.3s;z-index:20;width:fit-content;max-width:min(90vw,420px);text-align:center}
+.toast.show{opacity:1;transform:none}
 .modal{position:fixed;inset:0;background:#000a;display:grid;place-items:center;padding:20px;z-index:30}
 .modal[hidden]{display:none}
 .modal .card{background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:20px;max-width:380px;width:100%}
@@ -228,3 +228,45 @@ button:focus-visible{outline:2px solid var(--mint);outline-offset:2px}
 .era .dom{display:flex;gap:6px;margin:8px 0 4px}
 .era .dom span{flex:1;height:26px;border-radius:8px;border:1px solid var(--line);display:grid;place-items:center;font:700 12px 'Chakra Petch',sans-serif;color:var(--mut)}
 .era .dom span.on{background:#3a321880;border-color:var(--gold);color:var(--gold)}
+
+/* 1.2: segurar para comprar, tempo guardado, desafios e estatísticas */
+.act *{pointer-events:none}
+.act,.stage{-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
+.turbo{position:absolute;right:62px;bottom:8px;min-height:44px;padding:0 12px;border-radius:12px;border:1px solid var(--gold);background:#0f1417cc;color:var(--gold);font-size:13px;font-weight:600}
+.turbo.on{background:var(--gold);color:#1a1405}
+.mini{min-height:44px;min-width:44px;margin-top:6px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:#0f1417;color:var(--ink);font-size:13px}
+.step{display:flex;align-items:center;gap:8px}.step .mini{font-size:18px}.step b{margin-top:6px;font-size:14px}
+.chrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;border-top:1px solid var(--line);padding:10px 2px 4px}
+.chrow b{font-size:14px}.chrow em{font-style:normal;font-size:12px;color:var(--mut)}
+.chrow span,.chrow small{display:block;font-size:12px;color:var(--mut)}.chrow div>small{color:var(--gold)}
+.chrow.own b{color:var(--gold)}
+.chb{background:var(--gold);color:#1a1405}.chb:disabled{background:#6b5a2a;color:#d8c79a}.chb small{color:inherit}
+.chnow{display:flex;flex-direction:column;gap:4px;border:1px solid var(--gold);border-radius:12px;padding:12px;background:#3a321840;font-size:13px;color:var(--mut)}
+.chnow b{color:var(--ink)}.chnow .bar i{background:var(--gold)}.chnow .mini{align-self:flex-start}
+.stat{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.stat th,.stat td{padding:6px 4px;border-top:1px solid var(--line);text-align:right;font-weight:400}
+.stat th{color:var(--mut);border-top:0}.stat th:first-child,.stat td:first-child{text-align:left}
+.stat .tot td{font-weight:600;color:var(--gold)}
+@media(max-width:380px){.buy button{padding:6px 8px}}
+.langs{flex-wrap:wrap;align-items:center}.langs span:last-child{display:flex;gap:6px;flex-wrap:wrap}.langs .mini{margin-top:0}.langs .mini.on{border-color:var(--mint);color:var(--mint)}
+.sing .m-act{flex-wrap:wrap}
+@media(max-width:350px){.turbo{right:10px;bottom:60px}}
+.goff{flex:none}.goal .gl>span:first-child{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.stage,.goal{max-width:100%}
+
+/* 1.4: expedições, experimento, poderes de domínio e ranking */
+.seg{display:flex;gap:4px;padding:4px;border-radius:12px;background:#0f1417;border:1px solid var(--line);margin-bottom:10px}
+.seg button{flex:1;min-width:0;min-height:44px;border:0;border-radius:9px;background:none;color:var(--mut);font-size:14px;font-weight:600}
+.seg button.on{background:var(--line);color:var(--ink)}
+.st{font:700 20px 'Chakra Petch',sans-serif;margin:2px 0}
+.trio{display:grid;gap:8px;margin-top:8px}.trio .act{width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 14px}.trio .act small{margin:0}
+.cal{position:relative;height:28px;border-radius:9px;background:#0f1417;border:1px solid var(--line);margin:8px 0;overflow:hidden}
+.cal u{position:absolute;left:38%;width:24%;top:0;bottom:0;background:#ffd16655;border:solid var(--gold);border-width:0 2px}
+.cal i{position:absolute;top:0;bottom:0;width:4px;margin-left:-2px;background:var(--ink)}
+.relic{border-top:1px solid var(--line)}.relic summary{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;cursor:pointer;font-size:14px}
+.relic small{color:var(--gold)}.relic p{margin:0 0 10px}
+.cosmo h4{font:700 15px 'Chakra Petch',sans-serif;color:var(--gold);margin:14px 0 2px}
+.cosmo .m-act{justify-content:flex-start;flex-wrap:wrap;margin-top:8px}.cosmo .m-act button:disabled{background:var(--line);color:var(--mut)}
+.mini.on{border-color:var(--mint);color:var(--mint)}
+.sing input{width:100%;box-sizing:border-box;min-height:46px;margin:6px 0;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:#0f1417;color:var(--ink);font-size:16px}
+.rk td:nth-child(2){text-align:left;word-break:break-word}.rk td:first-child{width:36px;color:var(--mut)}
+.code{font:13px/1.4 ui-monospace,monospace;word-break:break-all;user-select:all;-webkit-user-select:all;color:var(--ink)!important}

@@ -43,6 +43,7 @@
     <div class="hint" id="hint">Toque na rede para gerar dados</div>
     <button class="snd" id="sndBtn" aria-label="Desligar sons"><svg viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="w" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/><path class="x" d="M16 9l5 6M21 9l-5 6"/></svg></button>
     <div class="boost" id="boost" hidden><span id="boostT"></span></div>
+    <button class="turbo" id="turbo" hidden></button>
     <div class="tapinfo"><span id="vTap">+1</span> por toque</div>
     <div class="diary" id="diary" hidden aria-live="polite"><div class="dm" data-mascot></div><p><b>Neura</b><span id="diaryT"></span></p></div>
     <div class="event" id="event" hidden>
@@ -56,7 +57,7 @@
     <div class="panel-head">
       <h2 id="tabTitle">Infraestrutura</h2>
       <div class="buy" id="buyBox" role="group" aria-label="Quantidade">
-        <button data-buy="1" class="on">×1</button><button data-buy="10">×10</button><button data-buy="max">Máx</button>
+        <button data-buy="1" class="on">×1</button><button data-buy="10">×10</button><button data-buy="next">Marco</button><button data-buy="max">Máx</button>
       </div>
     </div>
     <div class="coach" id="coach" hidden><div class="cm" data-mascot></div><p><small id="coachN"></small><span id="coachT"></span></p><button id="coachSkip">Pular</button></div>
@@ -86,6 +87,8 @@
     <div class="m-act"><button id="mNo" class="ghost">Cancelar</button><button id="mYes">OK</button></div>
   </div>
 </div>
+<script src="config.js"></script>
+<script src="lang.js"></script>
 <script src="game.js"></script>
 </body>
 </html>
