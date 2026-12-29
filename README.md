@@ -2,6 +2,7 @@
 
 Jogo idle para celular sobre uma IA que cresce do mercado até criar a simulação perfeita do universo.
 Feito em HTML, CSS e JavaScript puros, sem frameworks. Funciona como app instalável (PWA) e offline.
+Idiomas: português, inglês e espanhol. As traduções ficam em `lang.js`; a chave é o texto em português.
 
 ## Jogar
 

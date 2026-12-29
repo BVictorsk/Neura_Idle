@@ -1,9 +1,9 @@
 /* Neura Idle: modo offline e atualizações.
    A cada atualização do jogo, mude VERSION (o mesmo número de APP_VER em game.js).
    O app instalado percebe a mudança, baixa os arquivos novos e mostra "Nova versão disponível". */
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 const CACHE = 'neura-' + VERSION;
-const FILES = ['./', 'index.html', 'style.css', 'game.js', 'manifest.webmanifest',
+const FILES = ['./', 'index.html', 'style.css', 'lang.js', 'game.js', 'manifest.webmanifest',
   'fonts/fonts.css', 'fonts/chakra-500.woff2', 'fonts/chakra-700.woff2', 'fonts/inter.woff2',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   ...['tap','buy','train','research','era','ach','bad','good','reset'].map(n => 'sfx/' + n + '.mp3')];

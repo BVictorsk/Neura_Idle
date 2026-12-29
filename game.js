@@ -1,5 +1,22 @@
 {
 'use strict';
+/* ===================== IDIOMAS =====================
+   O português é o idioma do código e serve de chave. As traduções ficam em lang.js.
+   tr('texto') traduz um texto fixo; tt`texto ${x}` traduz um texto com valores ({0}, {1}...). */
+const LANGS = {pt:['Português', 'pt-BR'], en:['English', 'en-US'], es:['Español', 'es-ES']}, LKEY = 'neura-lang';
+let LG = (() => {
+  try { const v = localStorage.getItem(LKEY); if (LANGS[v]) return v; if (localStorage.getItem('neura-idle-v2')) return 'pt'; } catch(e) {}   // quem já jogava continua em português
+  for (const l of navigator.languages || [navigator.language || '']) { const k = String(l).slice(0, 2).toLowerCase(); if (LANGS[k]) return k; }
+  return 'en';
+})();
+try { localStorage.setItem(LKEY, LG); } catch(e) {}               // grava já na 1ª visita: na 2ª já existe um save e a regra acima diria português
+const missing = window.NEURA_MISS = new Set();                 // textos sem tradução, usado nos testes
+const has = k => LG === 'pt' || (window.NEURA_LANG && window.NEURA_LANG[LG] && k in window.NEURA_LANG[LG]);
+const tr = k => { if (LG === 'pt') return k; if (has(k)) return window.NEURA_LANG[LG][k]; missing.add(k); return k; };
+const tt = (parts, ...v) => tr(parts.reduce((a, x, i) => a + '{' + (i - 1) + '}' + x)).replace(/\{(\d+)\}/g, (_, i) => v[i]);
+const dec = x => LG === 'en' ? String(x) : String(x).replace('.', ',');
+const LOC = () => LANGS[LG][1];
+const ptsN = n => n === 1 ? tt`${n} ponto` : tt`${n} pontos`, daysN = n => n === 1 ? tt`${n} dia` : tt`${n} dias`;
 /*ECON-START*/
 /* ===================== ERAS ===================== */
 const HARD_P = [1, 1, 1, 1, 1], HARD_E = [1, 20, 25, 20, 1], HARD_U = [15, 20, 18, 4, 1];   // dificuldade por era: projetos (créditos, energia) e treino de modelos
@@ -231,7 +248,7 @@ function resetRun(){
 const KEY = 'neura-idle-v2';
 const SAVE_VER = 4;
 function migrate(o){
-  if (!o || typeof o !== 'object' || typeof o.data !== 'number') throw new Error('save inválido');
+  if (!o || typeof o !== 'object' || !('data' in o)) throw new Error('save inválido');
   const v = o.ver || 2;
   const out = Object.assign(fresh(), o);
   if (v < 3) { out.tier = out.tier || {}; out.runStart = Date.now(); out.tut = 99; }   // v2 → v3: portes, tutorial já visto
@@ -241,6 +258,14 @@ function migrate(o){
   if (!Array.isArray(out.runs)) out.runs = [];
   if (!CHAL.some(c => c.id === out.ch)) out.ch = '';
   out.autoPct = Object.assign(fresh().autoPct, out.autoPct);
+  const base = fresh();                                     // número inválido (vazio, texto, infinito) volta ao padrão
+  for (const k in base) if (typeof base[k] === 'number' && !(typeof out[k] === 'number' && isFinite(out[k]))) out[k] = base[k];
+  ['infra','models','res','tree','tier','chDone','cnt'].forEach(o => { for (const k in out[o]) if (typeof out[o][k] !== 'number' || !isFinite(out[o][k]) || out[o][k] < 0) delete out[o][k]; });
+  out.cnt = Object.assign(fresh().cnt, out.cnt);
+  out.era = Math.max(0, Math.min(4, Math.floor(out.era))); out.dom = Math.max(0, Math.min(DOM_MAX, Math.floor(out.dom))); out.eraMax = Math.max(out.era, Math.min(4, Math.floor(out.eraMax)));
+  if (!['1','10','next','max'].includes(out.buy)) out.buy = '1';
+  if (!Array.isArray(out.diary)) out.diary = [];
+  if (!out.said || typeof out.said !== 'object') out.said = {};
   out.ver = SAVE_VER;
   return out;
 }
@@ -254,11 +279,11 @@ const readBak = () => { try { return migrate(JSON.parse(readKey(BAK))); } catch(
   if (raw) try { S = migrate(JSON.parse(raw)); }
   catch(e) { try { localStorage.setItem(BAD, raw); } catch(_) {}
     const b = readBak(); if (b) S = b;
-    loadMsg = b ? 'O save estava ilegível, então recuperei a cópia automática de ' + new Date(b.last).toLocaleString('pt-BR', {dateStyle:'short', timeStyle:'short'}) + '.'
-                : 'O save estava ilegível e não havia cópia automática. O texto original foi guardado neste aparelho.'; } }
+    loadMsg = b ? tt`O save estava ilegível, então recuperei a cópia automática de ${new Date(b.last).toLocaleString(LOC(), {dateStyle:'short', timeStyle:'short'})}.`
+                : tr('O save estava ilegível e não havia cópia automática. O texto original foi guardado neste aparelho.'); } }
 let lastBak = (readBak() || {last:0}).last;
 const save = () => { S.last = Date.now(); try { const t = JSON.stringify(S); localStorage.setItem(KEY, t);
-  if (S.last - lastBak > 3600e3 && S.life > 0) { localStorage.setItem(BAK, t); lastBak = S.last; } } catch(e) {} };
+  if (Math.abs(S.last - lastBak) > 3600e3 && S.life > 0) { localStorage.setItem(BAK, t); lastBak = S.last; } } catch(e) {} };
 let nextEv = Date.now() + 45000, tab = 'infra', dirty = true;
 
 const EVENTS = [
@@ -275,25 +300,29 @@ const $ = id => document.getElementById(id);
 const SUF = ['','K','M','B','T','Qa','Qi','Sx','Sp','Oc','No','Dc','Ud','Dd','Td','Qad','Qid','Sxd','Spd','Ocd','Nod','Vg'];
 function fmt(n){
   if (!isFinite(n)) return '∞';
-  if (n < 1000) return (n < 10 && n % 1 ? n.toFixed(1) : Math.floor(n).toString()).replace('.', ',');
+  if (n < 1000) return dec(n < 9.95 && n % 1 ? n.toFixed(1) : Math.floor(n + 1e-9));
   const i = Math.floor(Math.log10(n) / 3);
-  if (i >= SUF.length || (S.sci && n >= 1e6)) return n.toExponential(2).replace('.', ',');
+  if (i >= SUF.length || (S.sci && n >= 1e6)) return dec(n.toExponential(2));
   const v = n / 10 ** (3 * i);
-  return (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2)).replace('.', ',') + ' ' + SUF[i];
+  if (v >= 999.5) return i + 1 < SUF.length ? '1' + dec('.00') + ' ' + SUF[i + 1] : dec(n.toExponential(2));   // evita "1000 K"
+  return dec(v >= 99.95 ? v.toFixed(0) : v >= 9.995 ? v.toFixed(1) : v.toFixed(2)) + ' ' + SUF[i];
 }
-const hm = sec => { const h = Math.floor(sec / 3600), m = Math.round(sec % 3600 / 60); return (h ? h + 'h' : '') + (m ? (h ? ' ' : '') + m + 'min' : '') || '1min'; };
+const hm = sec => { const t = Math.round(sec / 60), h = Math.floor(t / 60), m = t % 60; return (h ? h + 'h' : '') + (m ? (h ? ' ' : '') + m + 'min' : '') || '1min'; };
 function toast(msg){ const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove('show'), 2600); }
+const MQ = [];
+function modalNext(){ $('modal').hidden = true; const a = MQ.shift(); if (a) modal(...a); }
 function modal(title, body, ok, onYes, cancel){
+  if (!$('modal').hidden) { MQ.push([title, body, ok, onYes, cancel]); return; }
   $('mT').textContent = title; $('mB').textContent = body; $('mYes').textContent = ok || 'OK';
   $('mNo').hidden = !cancel; $('modal').hidden = false;
-  $('mYes').onclick = () => { $('modal').hidden = true; onYes && onYes(); };
-  $('mNo').onclick = () => { $('modal').hidden = true; };
+  $('mYes').onclick = () => { $('modal').hidden = true; onYes && onYes(); if ($('modal').hidden) modalNext(); };
+  $('mNo').onclick = modalNext;
 }
 // tempo até juntar o que falta, no ritmo atual
 function eta(need, have, rate){
   if (have >= need || !isFinite(need)) return ''; if (!(rate > 0)) return '';
   const t = (need - have) / rate / (turboOn() ? 2 : 1);
-  return t < 60 ? 'em ' + Math.ceil(t) + ' s' : t < 86400 ? 'em ' + hm(t) : t < 86400 * 99 ? 'em ' + Math.round(t / 86400) + ' dia' + (t < 129600 ? '' : 's') : 'em 99+ dias';
+  return t < 60 ? tt`em ${Math.ceil(t)} s` : t < 86400 ? tt`em ${hm(t)}` : t < 86400 * 99 ? tt`em ${daysN(Math.round(t / 86400))}` : tr('em 99+ dias');
 }
 const etaS = (need, have, rate) => { const t = eta(need, have, rate); return t ? `<small>${t}</small>` : ''; };
 // "Marco": modelos vão até a próxima versão; infraestrutura, até o próximo múltiplo de 25
@@ -376,17 +405,17 @@ function say(key, text){
   S.diary.unshift({t: Date.now(), m: msg}); if (S.diary.length > 40) S.diary.length = 40;
   if (tab === 'sim') dirty = true;
   if (gCur) return;                       // a mascote já está falando
-  const b = $('diary'); $('diaryT').textContent = msg; b.hidden = false; b.classList.remove('fade'); void b.offsetWidth; b.classList.add('show');
+  const b = $('diary'); $('diaryT').textContent = has(msg) ? tr(msg) : msg; b.hidden = false; b.classList.remove('fade'); void b.offsetWidth; b.classList.add('show');
   clearTimeout(diaryT); diaryT = setTimeout(() => b.classList.remove('show'), 9000);
   if (tab === 'sim') dirty = true;
 }
 
 /* ===================== APP INSTALÁVEL (PWA) ===================== */
-const APP_VER = '1.2.0';                 // mude junto com VERSION em sw.js a cada atualização
+const APP_VER = '1.3.0';                 // mude junto com VERSION em sw.js a cada atualização
 let installEv = null;
 const standalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; if (tab === 'sim') dirty = true; });
-addEventListener('appinstalled', () => { installEv = null; toast('Neura instalada na tela inicial'); if (tab === 'sim') dirty = true; });
+addEventListener('appinstalled', () => { installEv = null; toast(tr('Neura instalada na tela inicial')); if (tab === 'sim') dirty = true; });
 if ('serviceWorker' in navigator && self === top && (location.protocol === 'https:' || location.hostname === 'localhost')) {
   navigator.serviceWorker.register('sw.js').then(reg => {
     const offer = w => { $('upd').hidden = false; $('updBtn').onclick = () => { save(); w.postMessage('update'); }; };
@@ -452,10 +481,10 @@ const GQ = []; let gCur = null, gTyping = 0;
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 function guide(key){ if (S.said['g_' + key] || GQ.includes(key) || (gCur && gCur.key === key)) return; GQ.push(key); if (!gCur) guideNext(); }
 function guideShow(){
-  const [mood, text] = gCur.pages[gCur.i], m = $('guide').querySelector('.mas'), last = gCur.i === gCur.pages.length - 1;
+  const [mood, raw] = gCur.pages[gCur.i], text = tr(raw), m = $('guide').querySelector('.mas'), last = gCur.i === gCur.pages.length - 1;
   m.setAttribute('class', 'mas ' + mood + ' talk');
   $('guideN').textContent = gCur.pages.length > 1 ? (gCur.i + 1) + '/' + gCur.pages.length : '';
-  $('guideNext').textContent = last ? (gCur.key === 'intro' ? 'Vamos!' : 'Entendi') : 'Próximo';
+  $('guideNext').textContent = last ? (gCur.key === 'intro' ? tr('Vamos!') : tr('Entendi')) : tr('Próximo');
   $('guideSkip').hidden = last;
   const t = $('guideT'); clearInterval(gTyping);
   if (reduceMotion) { t.textContent = text; m.classList.remove('talk'); return; }
@@ -468,13 +497,13 @@ function guideNext(){
   gCur = {key, pages: GUIDES[key], i: 0}; $('guide').hidden = false; SFX.play('good', .35, 1.2); guideShow();
 }
 $('guideNext').addEventListener('click', () => {
-  if (gTyping) { clearInterval(gTyping); gTyping = 0; $('guideT').textContent = gCur.pages[gCur.i][1]; $('guide').querySelector('.mas').classList.remove('talk'); return; }
+  if (gTyping) { clearInterval(gTyping); gTyping = 0; $('guideT').textContent = tr(gCur.pages[gCur.i][1]); $('guide').querySelector('.mas').classList.remove('talk'); return; }
   if (gCur.i < gCur.pages.length - 1) { gCur.i++; guideShow(); } else guideNext();
 });
 $('guideSkip').addEventListener('click', () => { clearInterval(gTyping); gTyping = 0; guideNext(); });
 function guideCheck(){
   if (!S.said.g_intro && !S.said.g_hi) { const fresh0 = S.taps < 10 && S.resets === 0; S.said[fresh0 ? 'g_hi' : 'g_intro'] = 1; guide(fresh0 ? 'intro' : 'hi'); }
-  if (!S.won && S.era === 0 && eraReady()) guide('proj');
+  if (S.era === 0 && eraReady()) guide('proj');
   if (S.era >= 1) guide('energy');
   if (S.era >= 4) guide('sim');
   if (MODELS.some(m => (S.models[m.id] || 0) >= 25)) guide('tier');
@@ -490,7 +519,7 @@ const OFF_MAX = 45;
 const offRate = (lv = S.off) => Math.min(1, 0.10 + 0.02 * lv + (S.tree.h3a ? .4 : 0));
 const offCap = (lv = S.off) => (30 + 15 * lv) * 60 + (S.tree.h3a ? 8 * 3600 : 0);
 const offCost = () => 20 * 1.5 ** S.off;
-function buyOff(){ const c = offCost(); if (S.off >= OFF_MAX || S.cred < c) return; S.cred -= c; S.off++; dirty = true; SFX.play('research'); toast('Memória offline nível ' + S.off + ': ' + Math.round(offRate() * 100) + '% por ' + hm(offCap())); }
+function buyOff(){ const c = offCost(); if (S.off >= OFF_MAX || S.cred < c) return; S.cred -= c; S.off++; dirty = true; SFX.play('research'); toast(tt`Memória offline nível ${S.off}: ${Math.round(offRate() * 100)}% por ${hm(offCap())}`); }
 
 /* ===================== AÇÕES ===================== */
 function buyInfra(id){
@@ -504,8 +533,8 @@ function trainModel(id){
   if (S.models[id] || S.data < uCost(m) || !ok(m)) return;
   const known = S.said[m.id];
   S.data -= uCost(m); S.models[id] = 1; dirty = true; net.bump(12); SFX.play('train'); buzz(30); say(m.id);
-  if (known) { toast(m.n + ' treinado: +20% de dados'); return; }   // já visto em outra simulação: sem janela
-  modal('Novo modelo: ' + m.n, m.d + '.\n' + (m.sim ? 'Ele gera Simulações, que viram pontos para a árvore de caminhos.' : 'Ele já gera créditos. Melhore-o para subir de versão.') + '\nBônus: +20% de dados.', 'Bora!');
+  if (known) { toast(tt`${m.n} treinado: +20% de dados`); return; }   // já visto em outra simulação: sem janela
+  modal(tt`Novo modelo: ${m.n}`, m.d + '.\n' + (m.sim ? tr('Ele gera Simulações, que viram pontos para a árvore de caminhos.') : tr('Ele já gera créditos. Melhore-o para subir de versão.')) + '\n' + tr('Bônus: +20% de dados.'), tr('Bora!'));
 }
 function upModel(id){
   const m = MODELS.find(x => x.id === id), lvl = S.models[id]; if (!lvl) return;
@@ -513,19 +542,19 @@ function upModel(id){
   if (S.cred < cost) return;
   const before = mileCount(lvl);
   S.cred -= cost; S.models[id] = lvl + k; S.cnt.up += k; SFX.play('buy', .5, 1.1 + Math.random() * .15);
-  if (mileCount(lvl + k) > before) toast(m.n + ' evoluiu para v' + (mileCount(lvl + k) + 1) + '! Produção ×2');
+  if (mileCount(lvl + k) > before) toast(tt`${m.n} evoluiu para v${mileCount(lvl + k) + 1}! Produção ×2`);
 }
 function upTier(id){
   const m = MODELS.find(x => x.id === id), c = tierCost(m);
   if (!tierOk(m) || S.cred < c) return;
   S.cred -= c; S.tier[id] = tierOf(m) + 1; dirty = true; net.bump(20); SFX.play('train', .7, .8); buzz(40);
   say('tier' + S.tier[id]);
-  toast(m.n + ' agora é porte ' + TIERS[S.tier[id]].n + '! Produção ×' + (TIERS[S.tier[id]].m / TIERS[S.tier[id] - 1].m | 0));
+  toast(tt`${m.n} agora é porte ${TIERS[S.tier[id]].n}! Produção ×${dec(+(TIERS[S.tier[id]].m / TIERS[S.tier[id] - 1].m).toFixed(1))}`);
 }
 function doResearch(id){
   const r = RESEARCH.find(x => x.id === id), c = resCost(r);
   if (S.res[id] || !S.models[r.req] || S.cred < c) return;
-  S.cred -= c; S.res[id] = 1; dirty = true; SFX.play('research'); toast('Pesquisa concluída: ' + r.n);
+  S.cred -= c; S.res[id] = 1; dirty = true; SFX.play('research'); toast(tt`Pesquisa concluída: ${r.n}`);
 }
 function finishEra(){
   const p = projCost(), E = ERAS[S.era];
@@ -535,49 +564,48 @@ function finishEra(){
     S.dom++; const D = DOMAIN[S.dom]; dirty = true; say('dom' + S.dom);
     if (S.dom >= DOM_MAX) {
       S.won = true; save();
-      modal('Domínio multiversal!', D.story + `\n\nTempo de jogo: ${hm((Date.now() - S.start) / 1000)}\nToques: ${fmt(S.taps)}\nResets de simulação: ${S.resets}\n\nVocê venceu. O jogo continua no modo infinito, com toda a produção ×3.`, 'Continuar');
+      modal(tr('Domínio multiversal!'), D.story + '\n\n' + tt`Tempo de jogo: ${hm((Date.now() - S.start) / 1000)}` + '\n' + tt`Toques: ${fmt(S.taps)}` + '\n' + tt`Resets de simulação: ${S.resets}` + '\n\n' + tr('Você venceu. O jogo continua no modo infinito, com toda a produção ×3.'), tr('Continuar'));
       return;
     }
     const ni = INFRA.find(x => x.dom === S.dom), nm = MODELS.find(x => x.dom === S.dom);
     save();
-    modal('Nível ' + (S.dom + 1) + ': civilização ' + D.n, D.story + '\n\nNível permanente: continua depois dos resets e deixa toda a produção ×' + DOM_X + '.' +
-      (ni ? '\nNovo na aba Infra: ' + ni.n + '.' : '') + (nm ? '\nNovo modelo: ' + nm.n + '.' : ''), 'Avançar');
+    modal(tt`Nível ${S.dom + 1}: civilização ${D.n}`, D.story + '\n\n' + tt`Nível permanente: continua depois dos resets e deixa toda a produção ×${DOM_X}.` +
+      (ni ? '\n' + tt`Novo na aba Infra: ${ni.n}.` : '') + (nm ? '\n' + tt`Novo modelo: ${nm.n}` + '.' : ''), tr('Avançar'));
     return;
   }
   const known = S.era < S.eraMax;
   say('era' + S.era); S.era++; S.eraMax = Math.max(S.eraMax, S.era); dirty = true;
-  if (known) { toast(E.proj + ' concluído. Era ' + (S.era + 1) + ': ' + ERAS[S.era].n); return; }
-  modal(E.proj + ' concluído', E.story + '\n\nNova era: ' + ERAS[S.era].n + '. Tudo ×2, e novos modelos e infraestrutura foram liberados.' +
-    '', 'Avançar');
+  if (known) { toast(tt`${E.proj}: concluído. Era ${S.era + 1}: ${ERAS[S.era].n}`); return; }
+  modal(tt`Projeto concluído: ${E.proj}`, E.story + '\n\n' + tt`Nova era: ${ERAS[S.era].n}. Tudo ×2, e novos modelos e infraestrutura foram liberados.`, tr('Avançar'));
 }
 const MIN_RUN = 30 * 60 * 1000;
-const runLeft = () => Math.max(0, S.runStart + MIN_RUN - Date.now());
+const runLeft = () => Math.min(MIN_RUN, Math.max(0, S.runStart + MIN_RUN - Date.now()));
 const canReset = () => pending() >= 1 && runLeft() <= 0;
 function doReset(ch){
   const p = pending(); if (!canReset()) return;
   S.runs.unshift({t: Math.round((Date.now() - S.runStart) / 1000), p, ch: S.ch}); if (S.runs.length > 10) S.runs.length = 10;
   resetRun(); S.ch = ch || ''; ev = null; $('event').hidden = true; say('reset'); SFX.play('reset', .8); buzz([30, 40, 30]); dirty = true; save(); render(true);
-  toast('+' + p + ' ponto' + (p > 1 ? 's' : '') + ' de simulação' + (ch ? '. Desafio iniciado: ' + CHAL.find(c => c.id === ch).n : ''));
+  toast(tt`Simulação reiniciada: +${ptsN(p)}` + (ch ? '. ' + tt`Desafio iniciado: ${CHAL.find(c => c.id === ch).n}` : ''));
 }
 function simReset(){
   const p = pending(); if (!canReset()) return;
-  modal('Reiniciar simulação', `A realidade volta para a era 1 (dados, créditos, energia, infraestrutura, modelos e pesquisas).\nVocê ganha ${p} ponto${p > 1 ? 's' : ''} para a árvore de caminhos. A árvore, os níveis de domínio, as automações e a memória offline continuam.` + (S.ch ? '\n\nO desafio atual termina sem prêmio.' : ''), 'Reiniciar', () => doReset(), true);
+  modal(tr('Reiniciar simulação'), tt`A realidade volta para a era 1 (dados, créditos, energia, infraestrutura, modelos e pesquisas).\nVocê ganha ${ptsN(p)} para a árvore de caminhos. A árvore, os níveis de domínio, as automações e a memória offline continuam.` + (S.ch ? '\n\n' + tr('O desafio atual termina sem prêmio.') : ''), tr('Reiniciar'), () => doReset(), true);
 }
 function startChal(id){
   const c = CHAL.find(x => x.id === id); if (!canReset() || !chOpen(id) || S.ch) return;
-  modal('Desafio: ' + c.n, `Regra: ${c.d.toLowerCase()}.\nMeta: chegar a ${chGoal(id)} pontos de simulação com essa regra.\nPrêmio permanente: ${c.w.toLowerCase()}.\n\nComeçar reinicia a simulação e já entrega seus ${pending()} pontos atuais. Você pode desistir a qualquer momento sem perder nada.`, 'Começar', () => doReset(id), true);
+  modal(tt`Desafio: ${c.n}`, tt`Regra: ${c.d.toLowerCase()}.\nMeta: chegar a ${ptsN(chGoal(id))} de simulação com essa regra.\nPrêmio permanente: ${c.w.toLowerCase()}.\n\nComeçar reinicia a simulação e já entrega o que você juntou: ${ptsN(pending())}. Você pode desistir a qualquer momento sem perder nada.`, tr('Começar'), () => doReset(id), true);
 }
-function quitChal(){ modal('Desistir do desafio?', 'A regra especial some e a simulação continua de onde está. O prêmio não é entregue, mas você pode tentar de novo.', 'Desistir', () => { S.ch = ''; dirty = true; }, true); }
+function quitChal(){ modal(tr('Desistir do desafio?'), tr('A regra especial some e a simulação continua de onde está. O prêmio não é entregue, mas você pode tentar de novo.'), tr('Desistir'), () => { S.ch = ''; dirty = true; }, true); }
 function chalTick(){
   const c = chalCheck(); if (!c) return;
   dirty = true; SFX.play('era', .8); buzz([40, 60, 80]);
-  modal('Desafio vencido: ' + c.n, `Prêmio permanente: ${c.w.toLowerCase()} (nível ${chLv(c.id)} de ${CH_MAX}).\nA regra especial acabou e a simulação continua normalmente.`, 'Continuar');
+  modal(tt`Desafio vencido: ${c.n}`, tt`Prêmio permanente: ${c.w.toLowerCase()} (nível ${chLv(c.id)} de ${CH_MAX}).\nA regra especial acabou e a simulação continua normalmente.`, tr('Continuar'));
 }
-function buyRz(){ const c = rzCost(); if (!S.tree.om || S.pts < c) return; S.pts -= c; S.tree.rz = rzLv() + 1; dirty = true; toast('Ressonância nível ' + S.tree.rz + ': tudo ×2'); }
+function buyRz(){ const c = rzCost(); if (!S.tree.om || S.pts < c) return; S.pts -= c; S.tree.rz = rzLv() + 1; dirty = true; toast(tt`Ressonância nível ${S.tree.rz}: tudo ×2`); }
 function buyNode(id){
   const t = TREE.find(x => x.id === id);
   if (S.tree[id] || S.pts < t.c || (t.req && !S.tree[t.req]) || (t.x && S.tree[t.x]) || (id === 'om' && !omegaOk())) return;
-  S.pts -= t.c; S.tree[id] = 1; dirty = true; if (id === 'om') say('omega'); SFX.play('research', .7, .9); toast('Caminho escolhido: ' + t.n);
+  S.pts -= t.c; S.tree[id] = 1; dirty = true; if (id === 'om') say('omega'); SFX.play('research', .7, .9); toast(tt`Caminho escolhido: ${t.n}`);
 }
 
 /* ===================== EVENTOS ===================== */
@@ -593,8 +621,8 @@ function endEvent(){ ev = null; $('event').hidden = true; nextEv = Date.now() + 
 const fixCost = () => Math.max(10, rates().cps * 15);
 $('evBtn').addEventListener('click', e => {
   e.stopPropagation(); if (!ev) return;
-  if (ev.e.id === 'leak') { const g = Math.max(50, rates().dps * 90); addData(g); toast('+' + fmt(g) + ' dados coletados'); endEvent(); }
-  else { const c = fixCost(); if (S.cred >= c) { S.cred -= c; toast('Problema resolvido'); endEvent(); } }
+  if (ev.e.id === 'leak') { const g = Math.max(50, rates().dps * 90); addData(g); toast(tt`+${fmt(g)} dados coletados`); endEvent(); }
+  else { const c = fixCost(); if (S.cred >= c) { S.cred -= c; toast(tr('Problema resolvido')); endEvent(); } }
 });
 $('event').addEventListener('pointerdown', e => e.stopPropagation());
 
@@ -607,7 +635,7 @@ const AUTOS = [
   {id:'reset',  n:'Ciclo de simulações',            d:'Reinicia a simulação sozinho quando ela junta os pontos que você escolher', c:1e21},
 ];
 function buyAuto(id){ const a = AUTOS.find(x => x.id === id); if (S.auto[id] || S.cred < a.c) return; S.cred -= a.c; S.auto[id] = 1; S.autoOn[id] = id !== 'reset';   // o ciclo começa desligado, para o jogador escolher os pontos antes
-  dirty = true; SFX.play('research'); toast(a.n + (id === 'reset' ? ' comprado: escolha os pontos e ligue' : ' ativado')); }
+  dirty = true; SFX.play('research'); toast(id === 'reset' ? tt`${a.n}: escolha os pontos e ligue` : tt`${a.n}: ativado`); }
 function runAutos(){
   if (S.auto.run && S.autoOn.run) {
     for (let i = 0; i < MODELS.length; i++) { const m = MODELS.find(x => !S.models[x.id] && ok(x)); if (!m || !S.said[m.id] || S.data < uCost(m)) break; trainModel(m.id); }
@@ -667,7 +695,7 @@ const ACH = [
   ['w1',  'Domínio multiversal',     () => S.won],
 ].map(([id, n, ok]) => ({id, n, ok}));
 function checkAch(){
-  ACH.forEach(a => { if (!S.ach[a.id] && a.ok()) { S.ach[a.id] = 1; SFX.play('ach', .6); toast('Conquista: ' + a.n + ' (+3% dados e créditos)'); if (tab === 'sim') dirty = true; } });
+  ACH.forEach(a => { if (!S.ach[a.id] && a.ok()) { S.ach[a.id] = 1; SFX.play('ach', .6); toast(tt`Conquista: ${a.n} (+3% dados e créditos)`); if (tab === 'sim') dirty = true; } });
 }
 
 /* ===================== TUTORIAL ===================== */
@@ -681,13 +709,13 @@ const TUT = [
 
 /* ===================== MISSÕES DIÁRIAS ===================== */
 const MISSIONS = [
-  {id:'tap',  g:() => 300,                         t:g => `Toque ${fmt(g)} vezes na rede`},
-  {id:'inf',  g:() => 25,                          t:g => `Compre ${g} equipamentos de infraestrutura`},
-  {id:'up',   g:() => 30,                          t:g => `Melhore modelos ${g} vezes`},
-  {id:'ev',   g:() => 3,                           t:g => `Passe por ${g} eventos`},
-  {id:'play', g:() => 900,                         t:g => `Jogue ${hm(g)} com o jogo aberto`},
-  {id:'dat',  g:R => Math.max(500, R.dps * 900),   t:g => `Gere ${fmt(g)} dados`},
-  {id:'cr',   g:R => Math.max(100, R.cps * 900),   t:g => `Ganhe ${fmt(g)} créditos`},
+  {id:'tap',  g:() => 300,                         t:g => tt`Toque ${fmt(g)} vezes na rede`},
+  {id:'inf',  g:() => 25,                          t:g => tt`Compre ${g} equipamentos de infraestrutura`},
+  {id:'up',   g:() => 30,                          t:g => tt`Melhore modelos ${g} vezes`},
+  {id:'ev',   g:() => 3,                           t:g => tt`Passe por ${g} eventos`},
+  {id:'play', g:() => 900,                         t:g => tt`Jogue ${hm(g)} com o jogo aberto`},
+  {id:'dat',  g:R => Math.max(500, R.dps * 900),   t:g => tt`Gere ${fmt(g)} dados`},
+  {id:'cr',   g:R => Math.max(100, R.cps * 900),   t:g => tt`Ganhe ${fmt(g)} créditos`},
 ];
 const BOOST_MIN = 20, BOOST_CAP = 3 * 3600e3;
 const mProg = q => Math.max(0, Math.min(q.g, (S.cnt[q.id] || 0) - q.b));
@@ -700,7 +728,7 @@ function dailyCheck(){
   while (list.length < 3) { const m = pool.splice(Math.floor(r() * pool.length), 1)[0]; list.push({id:m.id, g:Math.ceil(m.g(R)), b:S.cnt[m.id] || 0}); }
   const first = S.daily.day < 0;
   S.daily = {day:d, list, cl:[]}; dirty = true;
-  if (!first) toast('Novas missões do dia na aba Missões');
+  if (!first) toast(tr('Novas missões do dia na aba Missões'));
 }
 function claimMission(i){
   const q = S.daily.list[i]; if (!q || S.daily.cl[i] || mProg(q) < q.g) return;
@@ -709,9 +737,9 @@ function claimMission(i){
   SFX.play('good', .7); buzz(20); dirty = true;
   if (S.daily.cl.filter(Boolean).length === 3) {
     const d = dayNo(); S.streak = S.streakDay === d - 1 ? S.streak + 1 : 1; S.streakDay = d;
-    toast('Missões do dia completas! Sequência de ' + S.streak + ' dia' + (S.streak > 1 ? 's' : ''));
-    say(null, S.streak > 1 ? 'Você voltou de novo. ' + S.streak + ' dias seguidos. Estou começando a contar com isso.' : 'Três missões em um dia. Gosto de rotina, ela deixa tudo previsível.');
-  } else toast('Impulso +' + BOOST_MIN + ' min: dados e créditos ×' + String(boostX()).replace('.', ','));
+    toast(tt`Missões do dia completas! Sequência: ${daysN(S.streak)}`);
+    say(null, S.streak > 1 ? tt`Você voltou de novo. ${S.streak} dias seguidos. Estou começando a contar com isso.` : 'Três missões em um dia. Gosto de rotina, ela deixa tudo previsível.');
+  } else toast(tt`Impulso +${BOOST_MIN} min: dados e créditos ×${dec(+boostX().toFixed(1))}`);
 }
 
 /* ===================== INTERFACE ===================== */
@@ -719,98 +747,100 @@ const TITLES = {infra:'Infraestrutura', models:'Modelos de IA', research:'Pesqui
 const btn = (attr, id, cls) => `<button class="act ${cls || ''}" ${attr}="${id}" id="${attr}-${id}"></button>`;
 function buildList(){
   const L = $('list'), M = mult();
-  $('tabTitle').textContent = TITLES[tab];
+  $('tabTitle').textContent = tr(TITLES[tab]);
   $('buyBox').style.visibility = (tab === 'infra' || tab === 'models') ? 'visible' : 'hidden';
   if (tab === 'infra') {
     const avail = INFRA.filter(it => ok(it));
     const next = INFRA.find(it => !ok(it));
-    L.innerHTML = '<p class="note">Infraestrutura gera Dados ou Energia. A energia acelera a produção de dados e paga os projetos de era.</p>' +
+    L.innerHTML = `<p class="note">${tr('Infraestrutura gera Dados ou Energia. A energia acelera a produção de dados e paga os projetos de era.')}</p>` +
       avail.map(it => `<div class="item infra ${it.t === 'e' ? 'en' : ''}"><div class="ico">${it.ab}</div><div class="info"><h3>${it.n} <em id="io-${it.id}"></em></h3><p>${it.d}</p><p class="out" id="ip-${it.id}"></p></div>${btn('data-bi', it.id)}</div>`).join('') +
-      (next ? `<div class="item locked"><div class="ico">?</div><div class="info"><h3>Tecnologia futura</h3><p>${next.era > S.era ? 'Libera na era ' + (next.era + 1) + ': ' + ERAS[next.era].n : 'Libera no nível ' + (next.dom + 1) + ' de domínio: civilização ' + DOMAIN[next.dom].n}</p></div><span></span></div>` : '');
+      (next ? `<div class="item locked"><div class="ico">?</div><div class="info"><h3>${tr('Tecnologia futura')}</h3><p>${next.era > S.era ? tt`Libera na era ${next.era + 1}: ${ERAS[next.era].n}` : tt`Libera no nível ${next.dom + 1} de domínio: civilização ${DOMAIN[next.dom].n}`}</p></div><span></span></div>` : '');
   } else if (tab === 'models') {
     const E = ERAS[S.era], p = projCost(), list = eraModels(S.era), done = list.filter(m => S.models[m.id]).length;
     const firstLocked = MODELS.findIndex(m => !S.models[m.id] && ok(m));
     const sim = S.era === 4, ND = DOMAIN[S.dom + 1];
-    L.innerHTML = `<div class="era"><p>Era ${S.era + 1} de 5 · ${E.n}${sim ? ' · Civilização ' + DOMAIN[S.dom].n + ' (nível ' + (S.dom + 1) + ' de ' + DOMAIN.length + ')' : ''}</p>
+    const won = S.won && sim;      // depois da vitória, as eras 1 a 4 ainda precisam do projeto após um reset
+    L.innerHTML = `<div class="era"><p>${tt`Era ${S.era + 1} de 5`} · ${E.n}${sim ? ' · ' + tt`Civilização ${DOMAIN[S.dom].n} (nível ${S.dom + 1} de ${DOMAIN.length})` : ''}</p>
       ${sim ? `<div class="dom">${DOMAIN.map((D, i) => `<span class="${i <= S.dom ? 'on' : ''}" title="${D.n}">${i + 1}</span>`).join('')}</div>` : ''}
-      <h3>${S.won ? 'Domínio multiversal conquistado' : sim ? 'Próximo nível: ' + ND.n : 'Projeto: ' + E.proj}</h3>
-      ${S.won ? '<p>Modo infinito: toda a produção ×3.</p>' : `<p>${sim ? ND.proj + ': ' + ND.d.toLowerCase() + '. Nível permanente, toda a produção ×' + DOM_X + '. ' : ''}Treine os ${list.length} modelos ${sim ? 'liberados' : 'desta era'} (${done}/${list.length}) e pague:</p>
+      <h3>${won ? tr('Domínio multiversal conquistado') : sim ? tt`Próximo nível: ${ND.n}` : tt`Projeto: ${E.proj}`}</h3>
+      ${won ? '<p>' + tr('Modo infinito: toda a produção ×3.') + '</p>' : `<p>${sim ? tt`${ND.proj}: ${ND.d.toLowerCase()}. Nível permanente, toda a produção ×${DOM_X}. Treine os ${list.length} modelos liberados (${done}/${list.length}) e pague:` : tt`Treine os ${list.length} modelos desta era (${done}/${list.length}) e pague:`}</p>
       <ul class="cost"><li id="pc-c"></li>${p.e ? '<li id="pc-e"></li>' : ''}${p.s ? '<li id="pc-s"></li>' : ''}</ul>
-      <button class="wide" id="eraBtn">${sim ? (S.dom + 1 === DOM_MAX ? 'Dominar o multiverso' : 'Subir para o nível ' + (S.dom + 2)) : 'Concluir era e avançar'}</button>`}</div>` +
+      <button class="wide" id="eraBtn">${sim ? (S.dom + 1 === DOM_MAX ? tr('Dominar o multiverso') : tt`Subir para o nível ${S.dom + 2}`) : tr('Concluir era e avançar')}</button>`}</div>` +
       MODELS.filter(ok).map(m => {
         if (S.models[m.id]) return `<div class="item model"><div class="ico">${m.ab}</div><div class="info"><h3>${m.n} <span class="tier t${tierOf(m)}">${TIERS[tierOf(m)].n}</span> <em id="mv-${m.id}"></em></h3><p id="ml-${m.id}"></p><p class="out" id="mo-${m.id}"></p><div class="bar"><i id="mb-${m.id}"></i></div>${TIERS[tierOf(m) + 1] ? `<button class="tierb" data-ti="${m.id}" id="data-ti-${m.id}"></button>` : ''}</div>${btn('data-up', m.id)}</div>`;
-        if (MODELS.indexOf(m) === firstLocked) return `<div class="item model next"><div class="ico">${m.ab}</div><div class="info"><h3>${m.n} <em>não treinado</em></h3><p>${m.d}</p><p class="out">Gera ${fmt(m.cps * (m.sim ? M.simAll : M.credAll))} ${m.sim ? 'simulações' : 'créditos'}/s</p><div class="bar"><i id="mt-bar"></i></div></div>${btn('data-tr', m.id)}</div>`;
-        return `<div class="item locked"><div class="ico">?</div><div class="info"><h3>Modelo desconhecido</h3><p>Treine o modelo anterior para revelar</p></div><span></span></div>`;
+        if (MODELS.indexOf(m) === firstLocked) return `<div class="item model next"><div class="ico">${m.ab}</div><div class="info"><h3>${m.n} <em>${tr('não treinado')}</em></h3><p>${m.d}</p><p class="out">${m.sim ? tt`Gera ${fmt(m.cps * M.simAll)} simulações/s` : tt`Gera ${fmt(m.cps * M.credAll)} créditos/s`}</p><div class="bar"><i id="mt-bar"></i></div></div>${btn('data-tr', m.id)}</div>`;
+        return `<div class="item locked"><div class="ico">?</div><div class="info"><h3>${tr('Modelo desconhecido')}</h3><p>${tr('Treine o modelo anterior para revelar')}</p></div><span></span></div>`;
       }).join('');
     if ($('eraBtn')) $('eraBtn').onclick = finishEra;
   } else if (tab === 'research') {
     const maxed = S.off >= OFF_MAX;
     const list = RESEARCH.filter(r => MODELS.find(m => m.id === r.req).era <= S.era);
-    L.innerHTML = `<div class="item next"><div class="ico">OF</div><div class="info"><h3>Memória offline <em>nível ${S.off}</em></h3><p>Suas IAs trabalham com o jogo fechado.</p><p class="out">Agora: ${Math.round(offRate() * 100)}% por até ${hm(offCap())}${maxed ? ' · máximo' : ' · próximo: ' + Math.round(offRate(S.off + 1) * 100) + '% por ' + hm(offCap(S.off + 1))}</p></div>${maxed ? '<span></span>' : btn('data-off', 'x', 'cr')}</div>` +
-      '<p class="note">Automação é permanente: continua depois dos resets de simulação.</p>' +
-      AUTOS.filter(a => a.c < 1e19 || S.eraMax >= 4).map(a => `<div class="item ${S.auto[a.id] ? 'auto' : ''}"><div class="ico">AU</div><div class="info"><h3>${a.n}</h3><p>${a.d}</p>${!S.auto[a.id] ? `<p class="out">${fmt(a.c)} créditos</p>` : a.id in S.autoPct ? `<button class="mini" data-pct="${a.id}">Gasta até ${Math.round(S.autoPct[a.id] * 100)}%</button>`
-        : a.id === 'reset' ? `<span class="step"><button class="mini" data-pts="-1" aria-label="Menos pontos">−</button><b>${S.autoPts} ponto${S.autoPts > 1 ? 's' : ''}</b><button class="mini" data-pts="1" aria-label="Mais pontos">+</button></span>` : ''}</div>${S.auto[a.id]
-        ? `<button class="act tog ${S.autoOn[a.id] ? 'on' : ''}" data-tog="${a.id}">${S.autoOn[a.id] ? 'Ligado' : 'Desligado'}</button>` : btn('data-au', a.id, 'cr')}</div>`).join('') +
-      '<p class="note">Pesquisas custam Créditos e são liberadas pelos modelos. A memória offline é mantida nos resets de simulação.</p>' +
+    L.innerHTML = `<div class="item next"><div class="ico">OF</div><div class="info"><h3>${tr('Memória offline')} <em>${tt`nível ${S.off}`}</em></h3><p>${tr('Suas IAs trabalham com o jogo fechado.')}</p><p class="out">${tt`Agora: ${Math.round(offRate() * 100)}% por até ${hm(offCap())}`} · ${maxed ? tr('máximo') : tt`próximo: ${Math.round(offRate(S.off + 1) * 100)}% por ${hm(offCap(S.off + 1))}`}</p></div>${maxed ? '<span></span>' : btn('data-off', 'x', 'cr')}</div>` +
+      `<p class="note">${tr('Automação é permanente: continua depois dos resets de simulação.')}</p>` +
+      AUTOS.filter(a => a.c < 1e19 || S.eraMax >= 4).map(a => `<div class="item ${S.auto[a.id] ? 'auto' : ''}"><div class="ico">AU</div><div class="info"><h3>${a.n}</h3><p>${a.d}</p>${!S.auto[a.id] ? `<p class="out">${tt`${fmt(a.c)} créditos`}</p>` : a.id in S.autoPct ? `<button class="mini" data-pct="${a.id}">${tt`Gasta até ${Math.round(S.autoPct[a.id] * 100)}%`}</button>`
+        : a.id === 'reset' ? `<span class="step"><button class="mini" data-pts="-1" aria-label="${tr('Menos pontos')}">−</button><b>${ptsN(S.autoPts)}</b><button class="mini" data-pts="1" aria-label="${tr('Mais pontos')}">+</button></span>` : ''}</div>${S.auto[a.id]
+        ? `<button class="act tog ${S.autoOn[a.id] ? 'on' : ''}" data-tog="${a.id}">${S.autoOn[a.id] ? tr('Ligado') : tr('Desligado')}</button>` : btn('data-au', a.id, 'cr')}</div>`).join('') +
+      `<p class="note">${tr('Pesquisas custam Créditos e são liberadas pelos modelos. A memória offline é mantida nos resets de simulação.')}</p>` +
       list.filter(r => !S.res[r.id]).concat(list.filter(r => S.res[r.id])).map(r => {
         const done = S.res[r.id], ok = S.models[r.req], req = MODELS.find(m => m.id === r.req).n;
-        return `<div class="item ${done ? 'done' : ok ? '' : 'locked'}"><div class="ico">${done ? '✓' : ok ? 'R' : '?'}</div><div class="info"><h3>${r.n}</h3><p>${r.d}</p>${done ? '' : `<p class="out">${ok ? fmt(resCost(r, M)) + ' créditos' : 'Requer o modelo ' + req}</p>`}</div>${!done && ok ? btn('data-res', r.id, 'cr') : '<span></span>'}</div>`;
+        return `<div class="item ${done ? 'done' : ok ? '' : 'locked'}"><div class="ico">${done ? '✓' : ok ? 'R' : '?'}</div><div class="info"><h3>${r.n}</h3><p>${r.d}</p>${done ? '' : `<p class="out">${ok ? tt`${fmt(resCost(r, M))} créditos` : tt`Requer o modelo ${req}`}</p>`}</div>${!done && ok ? btn('data-res', r.id, 'cr') : '<span></span>'}</div>`;
       }).join('');
   } else if (tab === 'daily') {
     const W = week(), wl = 7 - (dayNo() + 3) % 7, st = streakNow();
-    L.innerHTML = `<div class="sing week"><p>Evento da semana</p><h3>${W.n}</h3><p class="wfx">${W.d}</p><p class="note">Vale para todos até o fim de domingo. Faltam ${wl} dia${wl > 1 ? 's' : ''}. Toda segunda começa um evento novo.</p></div>` +
-      `<p class="note">Cada missão dá ${BOOST_MIN} min de Impulso: dados e créditos ×2. O tempo se soma, até 3h. Complete as 3 em dias seguidos para subir a sequência: cada dia a mais deixa o Impulso 0,1 mais forte, até ×3. Novas missões em <b id="dLeft"></b>.</p>` +
+    L.innerHTML = `<div class="sing week"><p>${tr('Evento da semana')}</p><h3>${W.n}</h3><p class="wfx">${W.d}</p><p class="note">${tt`Vale para todos até o fim de domingo. Tempo restante: ${daysN(wl)}. Toda segunda começa um evento novo.`}</p></div>` +
+      `<p class="note">${tt`Cada missão dá ${BOOST_MIN} min de Impulso: dados e créditos ×2. O tempo se soma, até 3h. Complete as 3 em dias seguidos para subir a sequência: cada dia a mais deixa o Impulso 0,1 mais forte, até ×3.`} ${tr('Novas missões em')} <b id="dLeft"></b>.</p>` +
       S.daily.list.map((q, i) => { const m = MISSIONS.find(x => x.id === q.id), done = S.daily.cl[i];
         return `<div class="item mis ${done ? 'done' : ''}"><div class="ico">${done ? '✓' : i + 1}</div><div class="info"><h3>${m.t(q.g)}</h3><p class="out" id="mq-${i}"></p><div class="bar"><i id="mqb-${i}"></i></div></div>${done ? '<span></span>' : btn('data-mis', i)}</div>`; }).join('') +
-      `<div class="sing"><div class="row"><span>Sequência</span><b>${st} dia${st === 1 ? '' : 's'}</b></div><div class="row"><span>Força do Impulso</span><b>×${String(boostX()).replace('.', ',')}</b></div><div class="row"><span>Impulso ativo</span><b id="dBoost"></b></div></div>`;
+      `<div class="sing"><div class="row"><span>${tr('Sequência')}</span><b>${daysN(st)}</b></div><div class="row"><span>${tr('Força do Impulso')}</span><b>×${dec(+boostX().toFixed(1))}</b></div><div class="row"><span>${tr('Impulso ativo')}</span><b id="dBoost"></b></div></div>`;
   } else {
     const open = S.era >= 4 || S.resets > 0;
-    L.innerHTML = (open ? `<div class="sing"><p>Pontos de simulação para gastar</p><div class="big" id="sPts"></div>
-      <div class="row"><span>Simulações geradas</span><b id="sSims"></b></div>
-      <div class="row"><span>Pontos ao reiniciar agora</span><b id="sPend"></b></div>
-      <p>Cada simulação precisa rodar pelo menos 30 min antes de reiniciar. Os pontos crescem com as simulações geradas: 10 K dá 1 ponto, 100 K dá 2, 1 M dá 3, e assim por diante.</p>
+    L.innerHTML = (open ? `<div class="sing"><p>${tr('Pontos de simulação para gastar')}</p><div class="big" id="sPts"></div>
+      <div class="row"><span>${tr('Simulações geradas')}</span><b id="sSims"></b></div>
+      <div class="row"><span>${tr('Pontos ao reiniciar agora')}</span><b id="sPend"></b></div>
+      <p>${tr('Cada simulação precisa rodar pelo menos 30 min antes de reiniciar. Os pontos crescem com as simulações geradas: 90 K dão 1 ponto, e cada ponto seguinte pede cerca de 10 vezes mais.')}</p>
       <button class="wide" id="sBtn"></button></div>`
-      : `<div class="sing"><p>Bloqueado</p><div class="big">Era 5</div><p>Quando a Esfera de Dyson estiver completa, a IA começa a gerar simulações. Cada reset de simulação dá pontos para esta árvore, que decide os caminhos da realidade.</p></div>`) +
+      : `<div class="sing"><p>${tr('Bloqueado')}</p><div class="big">${tr('Era 5')}</div><p>${tr('Quando a Esfera de Dyson estiver completa, a IA começa a gerar simulações. Cada reset de simulação dá pontos para esta árvore, que decide os caminhos da realidade.')}</p></div>`) +
       chalHTML() + BRANCHES.map((b, bi) => {
         const nodes = TREE.filter(t => t.b === bi), lin = nodes.filter(t => !t.x), fork = nodes.filter(t => t.x);
-        return `<div class="branch"><h3>${b}</h3>${lin.map(node).join('')}<div class="fork">${fork.map(node).join('<span class="or">ou</span>')}</div></div>`;
-      }).join('') + `<div class="branch omega">${node(TREE.find(t => t.id === 'om'))}<button class="node ${S.tree.om ? '' : 'blocked'}" data-rz="1" id="nd-rz" ${S.tree.om ? '' : 'disabled'}><b>Ressonância · nível ${rzLv()}</b><span>Dados, créditos, energia e simulações ×2 por nível. Pode comprar sem limite. Requer o Ponto Ômega.</span><small>${rzCost()} pontos</small></button></div>` +
-      `<div class="sing"><div class="row"><span>Tempo de jogo</span><b>${hm((Date.now() - S.start) / 1000)}</b></div><div class="row"><span>Dados na história</span><b>${fmt(S.life)}</b></div>
-      <div class="row"><span>Resets de simulação</span><b>${S.resets}</b></div></div>
-      <div class="sing"><p>De onde vem sua produção</p>${multHTML()}</div>
-      ${S.runs.length ? `<div class="sing"><p>Últimas simulações</p><table class="stat"><tr><th>Duração</th><th>Pontos</th><th>Pontos/h</th></tr>${S.runs.map(x => `<tr><td>${hm(x.t)}${x.ch ? ' · desafio' : ''}</td><td>${x.p}</td><td>${(x.p / x.t * 3600).toFixed(1).replace('.', ',')}</td></tr>`).join('')}</table><p class="note">Use os pontos por hora para achar o melhor momento de reiniciar.</p></div>` : ''}
-      <div class="sing"><p>Conquistas: ${Object.keys(S.ach).length} de ${ACH.length} · bônus permanente +${Object.keys(S.ach).length * 3}% em dados e créditos</p>
+        return `<div class="branch"><h3>${tr(b)}</h3>${lin.map(node).join('')}<div class="fork">${fork.map(node).join('<span class="or">' + tr('ou') + '</span>')}</div></div>`;
+      }).join('') + `<div class="branch omega">${node(TREE.find(t => t.id === 'om'))}<button class="node ${S.tree.om ? '' : 'blocked'}" data-rz="1" id="nd-rz" ${S.tree.om ? '' : 'disabled'}><b>${tt`Ressonância · nível ${rzLv()}`}</b><span>${tr('Dados, créditos, energia e simulações ×2 por nível. Pode comprar sem limite. Requer o Ponto Ômega.')}</span><small>${ptsN(rzCost())}</small></button></div>` +
+      `<div class="sing"><div class="row"><span>${tr('Tempo de jogo')}</span><b>${hm((Date.now() - S.start) / 1000)}</b></div><div class="row"><span>${tr('Dados na história')}</span><b>${fmt(S.life)}</b></div>
+      <div class="row"><span>${tr('Resets de simulação')}</span><b>${S.resets}</b></div></div>
+      <div class="sing"><p>${tr('De onde vem sua produção')}</p>${multHTML()}</div>
+      ${S.runs.length ? `<div class="sing"><p>${tr('Últimas simulações')}</p><table class="stat"><tr><th>${tr('Duração')}</th><th>${tr('Pontos')}</th><th>${tr('Pontos/h')}</th></tr>${S.runs.map(x => `<tr><td>${hm(x.t)}${x.ch ? ' · ' + tr('desafio') : ''}</td><td>${x.p}</td><td>${dec((x.p / x.t * 3600).toFixed(1))}</td></tr>`).join('')}</table><p class="note">${tr('Use os pontos por hora para achar o melhor momento de reiniciar.')}</p></div>` : ''}
+      <div class="sing"><p>${tt`Conquistas: ${Object.keys(S.ach).length} de ${ACH.length} · bônus permanente +${Object.keys(S.ach).length * 3}% em dados e créditos`}</p>
       <div class="achs">${ACH.map(a => `<span class="ach ${S.ach[a.id] ? 'ok' : ''}">${a.n}</span>`).join('')}</div></div>
-      <div class="sing"><p>Diário da Neura</p>${S.diary.length ? `<ul class="diarylog">${S.diary.slice(0, 15).map(d => `<li><time>${new Date(d.t).toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'})} ${new Date(d.t).toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'})}</time>${d.m.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'})[c])}</li>`).join('')}</ul>` : '<p class="note">A Neura ainda não escreveu nada.</p>'}</div>
-      <div class="sing"><p>Configurações</p>
-      <div class="row"><span>Sons</span><button class="act tog ${S.snd ? 'on' : ''}" data-set="snd">${S.snd ? 'Ligado' : 'Desligado'}</button></div>
-      <div class="row"><span>Vibração</span><button class="act tog ${S.vib ? 'on' : ''}" data-set="vib">${S.vib ? 'Ligada' : 'Desligada'}</button></div>
-      <div class="row"><span>Economia de bateria</span><button class="act tog ${S.eco ? 'on' : ''}" data-set="eco">${S.eco ? 'Ligada' : 'Desligada'}</button></div>
-      <div class="row"><span>Números grandes</span><button class="act tog on" data-set="sci">${S.sci ? '1,50e9' : '1,50 B'}</button></div>
-      <div class="row"><span>App no celular</span>${standalone() ? '<b>Instalado</b>' : installEv ? '<button class="act tog on" id="instBtn">Instalar</button>' : '<b>Pelo navegador</b>'}</div>
-      ${standalone() || installEv ? '' : '<p class="note">Para instalar: no Android, abra o menu do Chrome e toque em "Instalar app". No iPhone, no Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início".</p>'}
-      <p class="note">Versão ${APP_VER}. Efeitos sonoros de Kenney (kenney.nl), em domínio público (CC0). Fontes Chakra Petch e Inter (SIL OFL).</p></div>
-      <div class="sing"><p>Save</p><p>Guarde uma cópia do seu progresso em texto. Use para trocar de aparelho ou se o navegador apagar os dados.</p>
-      <div class="m-act"><button class="ghost" id="sExp">Exportar</button><button class="ghost" id="sFile">Baixar arquivo</button><button class="ghost" id="sImp">Importar</button></div>
-      ${lastBak ? `<p>O jogo também guarda uma cópia automática por hora neste aparelho.</p><button class="wide ghost" id="sBak">Voltar para a cópia de ${new Date(lastBak).toLocaleString('pt-BR', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})}</button>` : ''}
-      <textarea id="sBox" hidden spellcheck="false" aria-label="Texto do save"></textarea>
-      <div class="m-act" id="sBoxAct" hidden><button class="ghost" id="sCopy">Copiar</button><button id="sApply">Carregar este save</button></div>
+      <div class="sing"><p>${tr('Diário da Neura')}</p>${S.diary.length ? `<ul class="diarylog">${S.diary.slice(0, 15).map(d => `<li><time>${new Date(d.t).toLocaleDateString(LOC(), {day:'2-digit', month:'2-digit'})} ${new Date(d.t).toLocaleTimeString(LOC(), {hour:'2-digit', minute:'2-digit'})}</time>${(has(d.m) ? tr(d.m) : String(d.m)).replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'})[c])}</li>`).join('')}</ul>` : `<p class="note">${tr('A Neura ainda não escreveu nada.')}</p>`}</div>
+      <div class="sing"><p>${tr('Configurações')}</p>
+      <div class="row"><span>${tr('Sons')}</span><button class="act tog ${S.snd ? 'on' : ''}" data-set="snd">${S.snd ? tr('Ligado') : tr('Desligado')}</button></div>
+      <div class="row"><span>${tr('Vibração')}</span><button class="act tog ${S.vib ? 'on' : ''}" data-set="vib">${S.vib ? tr('Ligada') : tr('Desligada')}</button></div>
+      <div class="row"><span>${tr('Economia de bateria')}</span><button class="act tog ${S.eco ? 'on' : ''}" data-set="eco">${S.eco ? tr('Ligada') : tr('Desligada')}</button></div>
+      <div class="row"><span>${tr('Números grandes')}</span><button class="act tog on" data-set="sci">${dec(S.sci ? '1.50e9' : '1.50 B')}</button></div>
+      <div class="row langs"><span>${tr('Idioma')}</span><span role="group">${Object.keys(LANGS).map(k => `<button class="mini ${LG === k ? 'on' : ''}" data-lang="${k}" lang="${k}" aria-pressed="${LG === k}">${LANGS[k][0]}</button>`).join('')}</span></div>
+      <div class="row"><span>${tr('App no celular')}</span>${standalone() ? `<b>${tr('Instalado')}</b>` : installEv ? `<button class="act tog on" id="instBtn">${tr('Instalar')}</button>` : `<b>${tr('Pelo navegador')}</b>`}</div>
+      ${standalone() || installEv ? '' : `<p class="note">${tr('Para instalar: no Android, abra o menu do Chrome e toque em "Instalar app". No iPhone, no Safari, toque em Compartilhar e depois em "Adicionar à Tela de Início".')}</p>`}
+      <p class="note">${tt`Versão ${APP_VER}. Efeitos sonoros de Kenney (kenney.nl), em domínio público (CC0). Fontes Chakra Petch e Inter (SIL OFL).`}</p></div>
+      <div class="sing"><p>${tr('Save')}</p><p>${tr('Guarde uma cópia do seu progresso em texto. Use para trocar de aparelho ou se o navegador apagar os dados.')}</p>
+      <div class="m-act"><button class="ghost" id="sExp">${tr('Exportar')}</button><button class="ghost" id="sFile">${tr('Baixar arquivo')}</button><button class="ghost" id="sImp">${tr('Importar')}</button></div>
+      ${lastBak ? `<p>${tr('O jogo também guarda uma cópia automática por hora neste aparelho.')}</p><button class="wide ghost" id="sBak">${tt`Voltar para a cópia de ${new Date(lastBak).toLocaleString(LOC(), {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'})}`}</button>` : ''}
+      <textarea id="sBox" hidden spellcheck="false" aria-label="${tr('Texto do save')}"></textarea>
+      <div class="m-act" id="sBoxAct" hidden><button class="ghost" id="sCopy">${tr('Copiar')}</button><button id="sApply">${tr('Carregar este save')}</button></div>
       <p id="sMsg" class="note"></p>
-      <button class="wide ghost" id="sWipe">Apagar progresso</button></div>`;
+      <button class="wide ghost" id="sWipe">${tr('Apagar progresso')}</button></div>`;
     if ($('sBtn')) $('sBtn').onclick = simReset;
     if ($('instBtn')) $('instBtn').onclick = () => { if (!installEv) return; installEv.prompt(); installEv.userChoice.finally(() => { installEv = null; dirty = true; }); };
     const box = $('sBox'), msg = m => $('sMsg').textContent = m;
     $('sExp').onclick = () => { box.hidden = false; $('sBoxAct').hidden = false; $('sApply').hidden = true; $('sCopy').hidden = false; save();
-      box.value = saveText(); box.select(); msg('Copie o texto e guarde em um lugar seguro.'); };
+      box.value = saveText(); box.select(); msg(tr('Copie o texto e guarde em um lugar seguro.')); };
     $('sFile').onclick = () => { save(); const a = document.createElement('a'), u = URL.createObjectURL(new Blob([saveText()], {type:'text/plain'}));
-      a.href = u; a.download = 'neura-save-' + new Date().toISOString().slice(0, 10) + '.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); msg('Se o arquivo não baixar, use Exportar e copie o texto.'); };
-    if ($('sBak')) $('sBak').onclick = () => { const b = readBak(); if (!b) return msg('A cópia automática não está legível.');
-      modal('Voltar para a cópia?', 'O progresso feito depois dela será perdido.', 'Voltar', () => { S = b; S.last = Date.now(); ev = null; save(); dirty = true; render(true); toast('Cópia automática carregada'); }, true); };
-    $('sCopy').onclick = () => { box.select(); navigator.clipboard && navigator.clipboard.writeText(box.value).then(() => msg('Save copiado.'), () => msg('Selecione o texto e copie manualmente.')); };
-    $('sImp').onclick = () => { box.hidden = false; box.value = ''; $('sBoxAct').hidden = false; $('sApply').hidden = false; $('sCopy').hidden = true; box.focus(); msg('Cole o texto do save e toque em Carregar.'); };
-    $('sApply').onclick = () => { let n; try { n = migrate(JSON.parse(decodeURIComponent(escape(atob(box.value.trim()))))); } catch(e) { msg('Esse texto não é um save válido.'); return; }
-      modal('Carregar save?', 'O progresso atual será substituído pelo save colado.', 'Carregar', () => { S = n; ev = null; save(); dirty = true; render(true); toast('Save carregado'); }, true); };
-    $('sWipe').onclick = () => modal('Apagar tudo?', 'Isso apaga todo o progresso, inclusive a árvore. Não dá para desfazer.', 'Apagar', () => { S = fresh(); ev = null; save(); dirty = true; render(true); }, true);
+      a.href = u; a.download = 'neura-save-' + new Date().toISOString().slice(0, 10) + '.txt'; a.click(); setTimeout(() => URL.revokeObjectURL(u), 5000); msg(tr('Se o arquivo não baixar, use Exportar e copie o texto.')); };
+    if ($('sBak')) $('sBak').onclick = () => { const b = readBak(); if (!b) return msg(tr('A cópia automática não está legível.'));
+      modal(tr('Voltar para a cópia?'), tr('O progresso feito depois dela será perdido.'), tr('Voltar'), () => { S = b; S.last = Date.now(); ev = null; $('event').hidden = true; save(); syncBuy(); syncSnd(); dirty = true; render(true); toast(tr('Cópia automática carregada')); }, true); };
+    $('sCopy').onclick = () => { box.select(); navigator.clipboard && navigator.clipboard.writeText(box.value).then(() => msg(tr('Save copiado.')), () => msg(tr('Selecione o texto e copie manualmente.'))); };
+    $('sImp').onclick = () => { box.hidden = false; box.value = ''; $('sBoxAct').hidden = false; $('sApply').hidden = false; $('sCopy').hidden = true; box.focus(); msg(tr('Cole o texto do save e toque em Carregar.')); };
+    $('sApply').onclick = () => { let n; try { n = migrate(JSON.parse(decodeURIComponent(escape(atob(box.value.trim()))))); } catch(e) { msg(tr('Esse texto não é um save válido.')); return; }
+      modal(tr('Carregar save?'), tr('O progresso atual será substituído pelo save colado.'), tr('Carregar'), () => { S = n; ev = null; $('event').hidden = true; save(); syncBuy(); syncSnd(); dirty = true; render(true); toast(tr('Save carregado')); }, true); };
+    $('sWipe').onclick = () => modal(tr('Apagar tudo?'), tr('Isso apaga todo o progresso, inclusive a árvore. Não dá para desfazer.'), tr('Apagar'), () => { S = fresh(); ev = null; $('event').hidden = true; save(); syncBuy(); syncSnd(); dirty = true; render(true); }, true);
   }
   dirty = false;
 }
@@ -818,11 +848,11 @@ const saveText = () => btoa(unescape(encodeURIComponent(JSON.stringify(S))));
 function chalHTML(){
   if (S.resets < 1) return '';
   const cur = CHAL.find(c => c.id === S.ch);
-  return `<div class="branch chal"><h3>Desafios</h3>` + (cur ? `<div class="chnow"><b>${cur.n}</b><span>${cur.d}</span><span>Meta: <b id="chP"></b> pontos de simulação</span><div class="bar"><i id="chB"></i></div><button class="mini" data-quit="1">Desistir</button></div>`
-      : '<p class="note">Uma simulação com regra especial e prêmio permanente. Começar conta como reset e entrega seus pontos.</p>') +
+  return `<div class="branch chal"><h3>${tr('Desafios')}</h3>` + (cur ? `<div class="chnow"><b>${cur.n}</b><span>${cur.d}</span><span>${tr('Pontos de simulação:')} <b id="chP"></b></span><div class="bar"><i id="chB"></i></div><button class="mini" data-quit="1">${tr('Desistir')}</button></div>`
+      : `<p class="note">${tr('Uma simulação com regra especial e prêmio permanente. Começar conta como reset e entrega seus pontos.')}</p>`) +
     CHAL.map(c => { const lv = chLv(c.id), max = lv >= CH_MAX, open = chOpen(c.id);
-      return `<div class="chrow ${max ? 'own' : ''}"><div><b>${c.n}</b> <em>${lv}/${CH_MAX}</em><span>${c.d}</span><small>${c.w} por nível</small></div>${max ? '<em>Completo</em>'
-        : !open ? `<em>Abre no domínio ${CH_DOM[lv] + 1}</em>` : `<button class="act chb" data-ch="${c.id}">${S.ch === c.id ? 'Em curso' : 'Começar'}<small>meta ${chGoal(c.id)} pts</small></button>`}</div>`; }).join('') + '</div>';
+      return `<div class="chrow ${max ? 'own' : ''}"><div><b>${c.n}</b> <em>${lv}/${CH_MAX}</em><span>${c.d}</span><small>${tt`${c.w} por nível`}</small></div>${max ? `<em>${tr('Completo')}</em>`
+        : !open ? `<em>${tt`Abre no domínio ${CH_DOM[lv] + 1}`}</em>` : `<button class="act chb" data-ch="${c.id}">${S.ch === c.id ? tr('Em curso') : tr('Começar')}<small>${tt`meta ${chGoal(c.id)} pts`}</small></button>`}</div>`; }).join('') + '</div>';
 }
 // multiplicadores separados por origem, para o jogador entender a própria produção
 function multHTML(){
@@ -832,14 +862,14 @@ function multHTML(){
     ['Árvore', prod(TREE.filter(t => S.tree[t.id]).map(t => t.fx))], ['Ressonância', all(2 ** rzLv())], ['Desafios vencidos', prod(CHAL.flatMap(c => Array(chLv(c.id)).fill(c.fx)))],
     ['Conquistas', [ab, ab, 1]], ['Modelos treinados', [1 + 0.2 * nModels(), 1, 1]], ['Energia', [M.em, 1, 1]], ['Evento da semana', prod([week().fx])], ['Impulso', [b, b, 1]],
     ['Evento ativo', prod([ev && ev.e.fx || {}])], ['Regra do desafio', prod([cur || {}])]].filter(x => x[1].some(v => Math.abs(v - 1) > 1e-9));
-  const f = v => Math.abs(v - 1) < 1e-9 ? '–' : '×' + (v < 1000 ? String(+v.toFixed(2)).replace('.', ',') : fmt(v));
-  return rows.length ? `<table class="stat"><tr><th>Origem</th><th>Dados</th><th>Créditos</th><th>Energia</th></tr>${rows.map(([n, v]) => `<tr><td>${n}</td>${v.map(x => `<td>${f(x)}</td>`).join('')}</tr>`).join('')}
-    <tr class="tot"><td>Total</td>${[M.dataAll, M.credAll, M.energy * 2 ** S.era * (S.won ? 3 : 1)].map(x => `<td>${f(x)}</td>`).join('')}</tr></table>` : '<p class="note">Treine modelos e faça pesquisas para ver seus multiplicadores aqui.</p>';
+  const f = v => Math.abs(v - 1) < 1e-9 ? '–' : '×' + (v < 1000 ? dec(+v.toFixed(2)) : fmt(v));
+  return rows.length ? `<table class="stat"><tr><th>${tr('Origem')}</th><th>${tr('Dados')}</th><th>${tr('Créditos')}</th><th>${tr('Energia')}</th></tr>${rows.map(([n, v]) => `<tr><td>${tr(n)}</td>${v.map(x => `<td>${f(x)}</td>`).join('')}</tr>`).join('')}
+    <tr class="tot"><td>${tr('Total')}</td>${[M.dataAll, M.credAll, M.energy * 2 ** S.era * (S.won ? 3 : 1)].map(x => `<td>${f(x)}</td>`).join('')}</tr></table>` : `<p class="note">${tr('Treine modelos e faça pesquisas para ver seus multiplicadores aqui.')}</p>`;
 }
 function node(t){
   const own = S.tree[t.id], blocked = (t.x && S.tree[t.x]) || (t.req && !S.tree[t.req]) || (t.id === 'om' && !omegaOk());
   return `<button class="node ${own ? 'own' : blocked ? 'blocked' : ''}" data-node="${t.id}" id="nd-${t.id}" ${own || blocked ? 'disabled' : ''}>
-    <b>${t.n}</b><span>${t.d}</span><small>${own ? 'Escolhido' : (t.x && S.tree[t.x]) ? 'Caminho fechado' : t.c + ' ponto' + (t.c > 1 ? 's' : '')}</small></button>`;
+    <b>${t.n}</b><span>${t.d}</span><small>${own ? tr('Escolhido') : (t.x && S.tree[t.x]) ? tr('Caminho fechado') : ptsN(t.c)}</small></button>`;
 }
 function setBtn(b, ok, html){ if (!b) return; b.disabled = !ok; if (b._h !== html) { b.innerHTML = html; b._h = html; } }
 const dot = t => t ? ' · ' + t : '';
@@ -854,76 +884,76 @@ function render(force){
   txt('vData', fmt(S.data)); txt('vCred', fmt(S.cred)); txt('vEn', fmt(S.energy));
   txt('vDps', fmt(R.dps) + '/s'); txt('vCps', fmt(R.cps) + '/s'); txt('vEps', fmt(R.eps) + '/s'); txt('vTap', '+' + fmt(R.tap));
   $('resEn').style.visibility = S.era >= 1 || S.energy > 0 ? 'visible' : 'hidden';
-  const g = S.won ? 1 : S.era < 4 ? (S.era + eraModels(S.era).filter(m => S.models[m.id]).length / (eraModels(S.era).length + 1)) * 0.5 / 4 : 0.5 + 0.5 * S.dom / DOM_MAX;
-  txt('gOff', 'Offline ' + Math.round(offRate() * 100) + '% · até ' + hm(offCap()));
-  txt('gTxt', S.won ? 'Domínio multiversal · modo infinito' : (S.era < 4 ? 'Era ' + (S.era + 1) + ' de 5 · ' + ERAS[S.era].n : 'Domínio ' + (S.dom + 1) + '/' + DOMAIN.length + ' · ' + DOMAIN[S.dom].n) + (S.ch ? ' · Desafio' : ' · ' + Math.floor(g * 100) + '%'));
+  const g = S.won && S.era === 4 ? 1 : S.era < 4 ? (S.era + eraModels(S.era).filter(m => S.models[m.id]).length / (eraModels(S.era).length + 1)) * 0.5 / 4 : 0.5 + 0.5 * S.dom / DOM_MAX;
+  txt('gOff', tt`Offline ${Math.round(offRate() * 100)}% · até ${hm(offCap())}`);
+  txt('gTxt', S.won && S.era === 4 ? tr('Domínio multiversal · modo infinito') : (S.era < 4 ? tt`Era ${S.era + 1} de 5` + ' · ' + ERAS[S.era].n : tt`Domínio ${S.dom + 1}/${DOMAIN.length}` + ' · ' + DOMAIN[S.dom].n) + (S.ch ? ' · ' + tr('Desafio') : ' · ' + Math.floor(g * 100) + '%'));
   $('gBar').style.width = g * 100 + '%';
   if (tab === 'infra') INFRA.forEach(it => {
     if (!$('data-bi-' + it.id)) return;
     const own = S.infra[it.id] || 0, k = howMany(S.data, it.c * M.icost, 1.15, own), c = infraCost(it, k, M);
-    const each = it.t === 'd' ? it.p * M.dataAll : it.p * M.energy * 2 ** S.era * (S.won ? 3 : 1), u = it.t === 'd' ? ' dados/s' : ' energia/s';
+    const each = it.t === 'd' ? it.p * M.dataAll : it.p * M.energy * 2 ** S.era * (S.won ? 3 : 1);
     txt('io-' + it.id, own ? '×' + own : '');
-    txt('ip-' + it.id, '+' + fmt(each) + u + ' cada' + (own ? ' · total ' + fmt(each * own) + '/s' : ''));
-    setBtn($('data-bi-' + it.id), S.data >= c, `Comprar ×${k}<small>${fmt(c)} dados</small>${etaS(c, S.data, R.dps)}`);
+    txt('ip-' + it.id, (it.t === 'd' ? tt`+${fmt(each)} dados/s cada` : tt`+${fmt(each)} energia/s cada`) + (own ? ' · ' + tt`total ${fmt(each * own)}/s` : ''));
+    setBtn($('data-bi-' + it.id), S.data >= c, `${tt`Comprar ×${k}`}<small>${tt`${fmt(c)} dados`}</small>${etaS(c, S.data, R.dps)}`);
   });
   if (tab === 'models') {
     MODELS.forEach(m => {
       const lvl = S.models[m.id]; if (!lvl || !$('data-up-' + m.id)) return;
       const k = howMany(S.cred, m.up * M.mcost * TIERS[tierOf(m)].k, 1.16, lvl - 1), c = upCost(m, k, M), mc = mileCount(lvl);
       const nx = MILES[mc], prev = MILES[mc - 1] || 0;
-      txt('mv-' + m.id, 'v' + (mc + 1) + ' · nível ' + lvl);
-      txt('ml-' + m.id, 'Precisão ' + (99.9 - 49.9 * 0.94 ** lvl).toFixed(1).replace('.', ',') + '%' + (nx ? ' · v' + (mc + 2) + ' no nível ' + nx : ' · versão máxima'));
-      txt('mo-' + m.id, '+' + fmt(modelOut(m, lvl) * (m.sim ? M.simAll : M.credAll)) + (m.sim ? ' simulações/s' : ' créditos/s'));
+      txt('mv-' + m.id, 'v' + (mc + 1) + ' · ' + tt`nível ${lvl}`);
+      txt('ml-' + m.id, tt`Precisão ${dec((99.9 - 49.9 * 0.94 ** lvl).toFixed(1))}%` + ' · ' + (nx ? tt`v${mc + 2} no nível ${nx}` : tr('versão máxima')));
+      txt('mo-' + m.id, m.sim ? tt`+${fmt(modelOut(m, lvl) * M.simAll)} simulações/s` : tt`+${fmt(modelOut(m, lvl) * M.credAll)} créditos/s`);
       const b = $('mb-' + m.id); if (b) b.style.width = (nx ? (lvl - prev) / (nx - prev) * 100 : 100) + '%';
-      setBtn($('data-up-' + m.id), S.cred >= c, `Melhorar ×${k}<small>${fmt(c)} cr</small>${etaS(c, S.cred, R.cps)}`);
+      setBtn($('data-up-' + m.id), S.cred >= c, `${tt`Melhorar ×${k}`}<small>${tt`${fmt(c)} cr`}</small>${etaS(c, S.cred, R.cps)}`);
       const tb = $('data-ti-' + m.id), T = TIERS[tierOf(m) + 1];
-      if (tb && T) { const tc = tierCost(m, M); setBtn(tb, tierOk(m) && S.cred >= tc, tierOk(m) ? `Evoluir para porte ${T.n}: produção ×${T.m / TIERS[tierOf(m)].m | 0}, melhorias ${T.k / TIERS[tierOf(m)].k | 0}× mais caras · ${fmt(tc)} cr` : S.ch === 'ti' ? 'Desafio Modelos leves: sem evoluir de porte' : `Porte ${T.n} libera no nível ${T.lv}`); }
+      if (tb && T) { const tc = tierCost(m, M); setBtn(tb, tierOk(m) && S.cred >= tc, tierOk(m) ? tt`Evoluir para porte ${T.n}: produção ×${dec(+(T.m / TIERS[tierOf(m)].m).toFixed(1))}, melhorias ${T.k / TIERS[tierOf(m)].k}× mais caras · ${fmt(tc)} cr` : S.ch === 'ti' ? tr('Desafio Modelos leves: sem evoluir de porte') : tt`Porte ${T.n} libera no nível ${T.lv}`); }
     });
     const nm = MODELS.find(m => !S.models[m.id] && ok(m));
     if (nm && $('data-tr-' + nm.id)) { $('mt-bar').style.width = Math.min(100, S.data / uCost(nm) * 100) + '%';
-      setBtn($('data-tr-' + nm.id), S.data >= uCost(nm), `Treinar<small>${fmt(uCost(nm))} dados</small>${etaS(uCost(nm), S.data, R.dps)}`); }
-    if (!S.won) {
+      setBtn($('data-tr-' + nm.id), S.data >= uCost(nm), `${tr('Treinar')}<small>${tt`${fmt(uCost(nm))} dados`}</small>${etaS(uCost(nm), S.data, R.dps)}`); }
+    if (!S.won || S.era < 4) {
       const p = projCost(S.era, M), ready = eraReady();
-      txt('pc-c', fmt(S.cred) + ' / ' + fmt(p.c) + ' créditos' + dot(eta(p.c, S.cred, R.cps))); txt('pc-e', fmt(S.energy) + ' / ' + fmt(p.e) + ' energia' + dot(eta(p.e, S.energy, R.eps))); txt('pc-s', fmt(S.sims) + ' / ' + fmt(p.s) + ' simulações');
+      txt('pc-c', tt`${fmt(S.cred)} / ${fmt(p.c)} créditos` + dot(eta(p.c, S.cred, R.cps))); txt('pc-e', tt`${fmt(S.energy)} / ${fmt(p.e)} energia` + dot(eta(p.e, S.energy, R.eps))); txt('pc-s', tt`${fmt(S.sims)} / ${fmt(p.s)} simulações`);
       [['pc-c', S.cred >= p.c], ['pc-e', S.energy >= p.e], ['pc-s', S.sims >= p.s]].forEach(([id, ok]) => { const e = $(id); if (e) e.className = ok ? 'ok' : ''; });
       const b = $('eraBtn'); if (b) b.disabled = !(ready && S.cred >= p.c && S.energy >= p.e && S.sims >= p.s);
     }
   }
   if (tab === 'research') {
-    RESEARCH.forEach(r => { if ($('data-res-' + r.id)) setBtn($('data-res-' + r.id), S.cred >= resCost(r, M), 'Pesquisar' + etaS(resCost(r, M), S.cred, R.cps)); });
-    AUTOS.forEach(a => setBtn($('data-au-' + a.id), S.cred >= a.c, 'Ativar' + etaS(a.c, S.cred, R.cps)));
-    const oc = offCost(); setBtn($('data-off-x'), S.cred >= oc, `Melhorar<small>${fmt(oc)} cr</small>${etaS(oc, S.cred, R.cps)}`);
+    RESEARCH.forEach(r => { if ($('data-res-' + r.id)) setBtn($('data-res-' + r.id), S.cred >= resCost(r, M), tr('Pesquisar') + etaS(resCost(r, M), S.cred, R.cps)); });
+    AUTOS.forEach(a => setBtn($('data-au-' + a.id), S.cred >= a.c, tr('Ativar') + etaS(a.c, S.cred, R.cps)));
+    const oc = offCost(); setBtn($('data-off-x'), S.cred >= oc, `${tr('Melhorar')}<small>${tt`${fmt(oc)} cr`}</small>${etaS(oc, S.cred, R.cps)}`);
   }
   if (tab === 'daily') {
     S.daily.list.forEach((q, i) => { const pr = mProg(q), fm = q.id === 'play' ? v => Math.floor(v / 60) + ' min' : fmt;
       txt('mq-' + i, fm(pr) + ' / ' + fm(q.g)); const b = $('mqb-' + i); if (b) b.style.width = pr / q.g * 100 + '%';
-      setBtn($('data-mis-' + i), pr >= q.g, pr >= q.g ? 'Resgatar' : 'Em andamento'); });
-    txt('dLeft', hm(dailyLeft())); txt('dBoost', boostOn() ? hm((S.boost - Date.now()) / 1000) : 'nenhum');
+      setBtn($('data-mis-' + i), pr >= q.g, pr >= q.g ? tr('Resgatar') : tr('Em andamento')); });
+    txt('dLeft', hm(dailyLeft())); txt('dBoost', boostOn() ? hm((S.boost - Date.now()) / 1000) : tr('nenhum'));
   }
   if (tab === 'sim') {
     const p = pending();
-    txt('sPts', String(S.pts)); txt('sSims', fmt(S.sims) + ' (+' + fmt(R.sps) + '/s)'); txt('sPend', p + (S.era >= 4 ? ' · próximo' + (eta(1e4 * (10 ** (p + 1) - 1), S.sims, R.sps) ? ' ' + eta(1e4 * (10 ** (p + 1) - 1), S.sims, R.sps) : ': gere simulações') : ''));
+    txt('sPts', String(S.pts)); txt('sSims', fmt(S.sims) + ' (+' + fmt(R.sps) + '/s)'); { const e = eta(1e4 * (10 ** (p + 1) - 1), S.sims, R.sps); txt('sPend', p + (S.era < 4 ? '' : ' · ' + (e ? tt`próximo ${e}` : tr('gere simulações')))); }
     document.querySelectorAll('.chb').forEach(b => { b.disabled = !!S.ch || !canReset(); });
     if (S.ch && $('chP')) { txt('chP', p + ' / ' + chGoal(S.ch)); $('chB').style.width = Math.min(100, p / chGoal(S.ch) * 100) + '%'; }
-    const b = $('sBtn'); if (b) { const left = runLeft(); b.disabled = p < 1 || left > 0; b.textContent = S.era < 4 ? 'Chegue à era 5 para reiniciar' : left > 0 ? 'A simulação precisa rodar mais ' + Math.ceil(left / 60000) + ' min' : p < 1 ? 'Gere 10 K simulações para ganhar 1 ponto' : 'Reiniciar simulação (+' + p + ')'; }
+    const b = $('sBtn'); if (b) { const left = runLeft(); b.disabled = p < 1 || left > 0; b.textContent = S.era < 4 ? tr('Chegue à era 5 para reiniciar') : left > 0 ? tt`A simulação precisa rodar mais ${Math.ceil(left / 60000)} min` : p < 1 ? tr('Gere 90 K simulações para ganhar 1 ponto') : tt`Reiniciar simulação (+${p})`; }
     { const b = $('nd-rz'); if (b && S.tree.om) b.disabled = S.pts < rzCost(); }
     TREE.forEach(t => { const b = $('nd-' + t.id); if (b && !b.classList.contains('own') && !b.classList.contains('blocked')) b.disabled = S.pts < t.c; });
   }
   const nm = MODELS.find(m => !S.models[m.id] && ok(m)), pc = projCost();
-  $('dotModels').hidden = !((nm && S.data >= uCost(nm)) || (!S.won && eraReady() && S.cred >= pc.c && S.energy >= pc.e && S.sims >= pc.s));
+  $('dotModels').hidden = !((nm && S.data >= uCost(nm)) || (eraReady() && S.cred >= pc.c && S.energy >= pc.e && S.sims >= pc.s));
   $('dotRes').hidden = !RESEARCH.some(r => !S.res[r.id] && S.models[r.req] && S.cred >= resCost(r, M));
   { while (S.tut < TUT.length && TUT[S.tut].done()) S.tut++;
     const T = TUT[S.tut], c = $('coach'); c.hidden = !T;
-    if (T) { txt('coachT', T.t); txt('coachN', 'Dica ' + (S.tut + 1) + ' de ' + TUT.length); }
+    if (T) { txt('coachT', tr(T.t)); txt('coachN', tt`Dica ${S.tut + 1} de ${TUT.length}`); }
     document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('pulse', !!T && T.tab === b.dataset.tab && tab !== T.tab)); }
   $('dotDaily').hidden = !S.daily.list.some((q, i) => !S.daily.cl[i] && mProg(q) >= q.g);
-  { const b = $('boost'); b.hidden = !boostOn(); if (boostOn()) txt('boostT', 'Impulso ×' + String(boostX()).replace('.', ',') + ' · ' + hm((S.boost - Date.now()) / 1000)); }
-  { const b = $('turbo'), h = S.bank < 1; b.hidden = h; if (!h) { txt('turbo', turboOn() ? '×2 ligado · ' + hm(S.bank) : 'Acelerar ×2 · ' + hm(S.bank)); b.classList.toggle('on', turboOn()); b.setAttribute('aria-pressed', String(turboOn())); } }
+  { const b = $('boost'); b.hidden = !boostOn(); if (boostOn()) txt('boostT', tt`Impulso ×${dec(+boostX().toFixed(1))}` + ' · ' + hm((S.boost - Date.now()) / 1000)); }
+  { const b = $('turbo'), h = S.bank < 1; b.hidden = h; if (!h) { txt('turbo', (turboOn() ? tr('×2 ligado') : tr('Acelerar ×2')) + ' · ' + hm(S.bank)); b.classList.toggle('on', turboOn()); b.setAttribute('aria-pressed', String(turboOn())); } }
   $('dotSim').hidden = !(S.pts > 0 && (TREE.some(t => !S.tree[t.id] && S.pts >= t.c) || (S.tree.om && S.pts >= rzCost())));
   if (ev) {
     $('evBar').style.width = Math.max(0, (ev.end - Date.now()) / (ev.e.dur * 1000) * 100) + '%';
-    if (ev.e.btn === 'Hotfix') { const c = fixCost(); setBtn($('evBtn'), S.cred >= c, 'Hotfix ' + fmt(c) + ' cr'); }
-    else if (ev.e.btn) setBtn($('evBtn'), true, ev.e.btn);
+    if (ev.e.btn === 'Hotfix') { const c = fixCost(); setBtn($('evBtn'), S.cred >= c, tt`Hotfix ${fmt(c)} cr`); }
+    else if (ev.e.btn) setBtn($('evBtn'), true, tr(ev.e.btn));
   }
 }
 
@@ -945,7 +975,7 @@ $('list').addEventListener('click', e => {
   else if (d.res) doResearch(d.res); else if (d.off) buyOff(); else if (d.node) buyNode(d.node); else if (d.au) buyAuto(d.au); else if (d.mis) claimMission(+d.mis); else if (d.set) { S[d.set] = !S[d.set]; dirty = true; syncSnd(); } else if (d.tog) { S.autoOn[d.tog] = !S.autoOn[d.tog]; dirty = true; } else if (d.rz) buyRz();
   else if (d.pct) { const P = [.1, .25, .5, .9]; S.autoPct[d.pct] = P[(P.indexOf(S.autoPct[d.pct]) + 1) % P.length]; dirty = true; }
   else if (d.pts) { S.autoPts = Math.max(1, Math.min(50, S.autoPts + +d.pts)); dirty = true; }
-  else if (d.ch) startChal(d.ch); else if (d.quit) quitChal();
+  else if (d.ch) startChal(d.ch); else if (d.quit) quitChal(); else if (d.lang) setLang(d.lang);
   render();
 });
 /* segurar um botão de compra repete a compra */
@@ -958,11 +988,12 @@ $('list').addEventListener('pointerdown', e => {
     if (b.dataset.bi) buyInfra(b.dataset.bi); else upModel(b.dataset.up); render(); repT = setTimeout(go, 110); };
   repT = setTimeout(go, 420);
 });
-['pointerup', 'pointercancel', 'blur'].forEach(n => addEventListener(n, repStop));
+['pointerup', 'pointercancel', 'blur'].forEach(n => addEventListener(n, () => { repStop(); setTimeout(() => { repeated = false; }, 50); }));
 $('panel').addEventListener('scroll', repStop, {passive: true});
 document.addEventListener('contextmenu', e => { if (e.target.closest('.act, .stage')) e.preventDefault(); });
 $('goal').addEventListener('click', () => $('tabs').querySelector('[data-tab=models]').click());
-document.querySelectorAll('.buy button').forEach(x => x.classList.toggle('on', x.dataset.buy === S.buy));
+const syncBuy = () => document.querySelectorAll('.buy button').forEach(x => x.classList.toggle('on', x.dataset.buy === S.buy));
+syncBuy();
 
 /* ===================== REDE NEURAL 3D (canvas) =====================
    Cada era tem uma figura feita só de neurônios fixos. Sinapses viajam entre vizinhos;
@@ -1050,7 +1081,7 @@ const FIG = {
   }
   // progresso da figura = modelos treinados na era (75%) + créditos juntados para o projeto (25%)
   function progress(){
-    if (S.won) return 1;
+    if (S.won && S.era === 4) return 1;
     const ms = eraModels(S.era), t = ms.filter(m => S.models[m.id]).length / ms.length, pc = projCost();
     return Math.min(1, 0.04 + t * 0.71 + Math.min(1, S.cred / pc.c) * 0.25);
   }
@@ -1142,22 +1173,39 @@ const BANK_MAX = 3600, BANK_K = 0.1;
 $('turbo').addEventListener('pointerdown', e => e.stopPropagation());
 $('turbo').addEventListener('click', e => { e.stopPropagation(); S.turbo = !S.turbo; SFX.play('good', .5); render(); });
 
+/* ===================== TROCA DE IDIOMA ===================== */
+const TABLES = [[ERAS, ['n','proj','story']], [DOMAIN, ['n','d','proj','story']], [INFRA, ['n','d']], [MODELS, ['n','d']], [TIERS, ['n']], [RESEARCH, ['n','d']], [TREE, ['n','d']],
+  [CHAL, ['n','d','w']], [WEEKLY, ['n','d']], [EVENTS, ['t','d']], [AUTOS, ['n','d']], [ACH, ['n']]].flatMap(([list, fs]) => list.flatMap(o => fs.filter(f => o[f]).map(f => [o, f, o[f]])));
+const STATIC = (() => { const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); 
+  while (w.nextNode()) { const n = w.currentNode, sp = n.nodeValue.match(/^\s*|\s*$/g); const t = n.nodeValue.trim(); if (t !== 'Neura' && /[a-zà-ú]{2}/i.test(t) && !n.parentNode.closest('script, [data-mascot], #list')) out.push([v => { n.nodeValue = sp[0] + v + (sp[1] || ''); }, t]); }
+  document.querySelectorAll('[aria-label]').forEach(e => { if (e.id !== 'sndBtn' && e.id !== 'guide') out.push([v => e.setAttribute('aria-label', v), e.getAttribute('aria-label')]); });
+  return out; })();
+function applyLang(){
+  document.documentElement.lang = LOC();
+  TABLES.forEach(([o, f, t]) => { o[f] = tr(t); });
+  STATIC.forEach(([set, t]) => set(tr(t)));
+}
+function setLang(l){ if (!LANGS[l]) return; LG = l; try { localStorage.setItem(LKEY, l); } catch(e) {} applyLang(); syncSnd(); dirty = true; render(true); }
+applyLang();
+
 /* ===================== LOOP ===================== */
 function offline(){
   const away = (Date.now() - S.last) / 1000; if (away < 30 || !S.last) return;
   const rate = offRate(), sec = Math.min(away, offCap());
-  const d0 = S.data, c0 = S.cred, e0 = S.energy, b0 = S.bank; tick(sec, rate);
+  const d0 = S.data, c0 = S.cred, e0 = S.energy, b0 = S.bank; ev = null; $('event').hidden = true;                     // evento de antes da saída não vale para o tempo fora
+  const bo = S.boost, bs = Math.max(0, Math.min(sec, (bo - S.last) / 1000)); S.boost = bs > 0 ? Infinity : 0;
+  if (bs > 0) tick(bs, rate); S.boost = 0; if (sec > bs) tick(sec - bs, rate); S.boost = bo;   // o Impulso só conta enquanto durou
   S.bank = Math.max(S.bank, Math.min(BANK_MAX, S.bank + (away - sec) * BANK_K)); const got = S.bank - b0;
   if (S.data - d0 + S.cred - c0 > 0)
-    modal('Enquanto você estava fora', `Suas IAs trabalharam por ${hm(sec)} (${Math.round(rate * 100)}% da produção).\n+${fmt(S.data - d0)} dados\n+${fmt(S.cred - c0)} créditos` + (S.energy > e0 ? `\n+${fmt(S.energy - e0)} energia` : '') +
-      (away > offCap() ? `\n\nLimite atingido: você ficou fora ${hm(away)}, mas a memória guarda só ${hm(offCap())}. Melhore a Memória offline na aba Pesquisa.` : '') + (got >= 60 ? `\n\n+${hm(got)} de Tempo guardado para acelerar o jogo ×2.` : ''), 'Coletar');
+    modal(tr('Enquanto você estava fora'), tt`Suas IAs trabalharam por ${hm(sec)} (${Math.round(rate * 100)}% da produção).` + '\n' + tt`+${fmt(S.data - d0)} dados` + '\n' + tt`+${fmt(S.cred - c0)} créditos` + (S.energy > e0 ? '\n' + tt`+${fmt(S.energy - e0)} energia` : '') +
+      (away > offCap() ? '\n\n' + tt`Limite atingido: você ficou fora ${hm(away)}, mas a memória guarda só ${hm(offCap())}. Melhore a Memória offline na aba Pesquisa.` : '') + (got >= 60 ? '\n\n' + tt`+${hm(got)} de Tempo guardado para acelerar o jogo ×2.` : ''), tr('Coletar'));
 }
 offline();
 if (S.taps > 5) $('hint').style.opacity = 0;
 let lastT = Date.now(), uiT = 0;
 setInterval(() => {
   const now = Date.now(), dt = Math.max(0, (now - lastT) / 1000); lastT = now;   // relógio atrasado não tira recursos
-  if (dt > 60) { S.last = now - dt * 1000; offline(); } else { tick(dt, 1); if (turboOn()) { tick(dt, 1); S.bank = Math.max(0, S.bank - dt); if (!S.bank) { S.turbo = false; toast('Tempo guardado acabou'); } } if (!document.hidden) S.cnt.play += dt; }
+  if (dt > (document.hidden ? 150 : 60)) { S.last = now - dt * 1000; offline(); } else { tick(dt, 1); if (turboOn()) { tick(dt, 1); S.bank = Math.max(0, S.bank - dt); if (!S.bank) { S.turbo = false; toast(tr('Tempo guardado acabou')); } } if (!document.hidden) S.cnt.play += dt; }
   if (ev && now > ev.end) endEvent();
   if (!ev && now > nextEv && nModels() >= 1) startEvent();
   if (now - (setInterval.a || 0) > 1000) { setInterval.a = now; runAutos(); chalTick(); checkAch(); dailyCheck(); guideCheck(); }
@@ -1166,7 +1214,7 @@ setInterval(() => {
 setInterval(save, 5000);
 document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 addEventListener('pagehide', save);
-function syncSnd(){ const b = $('sndBtn'); b.classList.toggle('off', !S.snd); b.setAttribute('aria-label', S.snd ? 'Desligar sons' : 'Ligar sons'); b.setAttribute('aria-pressed', String(!S.snd)); }
+function syncSnd(){ const b = $('sndBtn'); b.classList.toggle('off', !S.snd); b.setAttribute('aria-label', S.snd ? tr('Desligar sons') : tr('Ligar sons')); b.setAttribute('aria-pressed', String(!S.snd)); }
 $('sndBtn').addEventListener('pointerdown', e => e.stopPropagation());
 $('sndBtn').addEventListener('click', e => { e.stopPropagation(); S.snd = !S.snd; syncSnd(); if (tab === 'sim') dirty = true; });
 syncSnd();
@@ -1175,6 +1223,6 @@ setInterval(() => { if (Date.now() > nextQuip && !document.hidden && nModels() >
 $('coachSkip').onclick = () => { S.tut = 99; render(); };
 dailyCheck();
 render(true);
-if (loadMsg) modal('Save recuperado', loadMsg, 'Entendi');
+if (loadMsg) modal(tr('Save recuperado'), loadMsg, tr('Entendi'));
 if (S.taps > 50 && navigator.storage && navigator.storage.persist && self === top) navigator.storage.persist().catch(() => {});   // pede ao navegador para não apagar o save
 }
